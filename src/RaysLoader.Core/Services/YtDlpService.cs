@@ -93,6 +93,7 @@ public sealed partial class YtDlpService(
         // Set from yt-dlp's output once the media is resolved; the clip monitor
         // uses it to count only this download's partial files.
         string? mediaId = null;
+        string? outputFile = null;
         var activityTask = task.Request.Trim.Enabled
             ? MonitorTrimActivityAsync(task, () => Volatile.Read(ref mediaId), dispatcher, seekTimeoutCancellation, downloadThenTrim, activityCancellation.Token)
             : Task.CompletedTask;
@@ -140,7 +141,9 @@ public sealed partial class YtDlpService(
                     }
                     else if (line.Text.StartsWith("rays-file:", StringComparison.Ordinal))
                     {
-                        dispatcher.Enqueue(() => task.OutputFilename = line.Text["rays-file:".Length..].Trim());
+                        var path = line.Text["rays-file:".Length..].Trim();
+                        Volatile.Write(ref outputFile, path);
+                        dispatcher.Enqueue(() => task.OutputFilename = path);
                     }
                     else if (progressParser.TryParse(line.Text, out var progress))
                     {
@@ -186,6 +189,18 @@ public sealed partial class YtDlpService(
             throw new YtDlpException($"yt-dlp exited with code {result.ExitCode}. Open the task log for details.");
         }
 
+        if (downloadThenTrim)
+        {
+            var source = Volatile.Read(ref outputFile);
+            if (string.IsNullOrEmpty(source))
+            {
+                throw new YtDlpException("yt-dlp did not report the downloaded file, so the clip could not be trimmed.");
+            }
+
+            var clip = await TrimDownloadedFileAsync(task, tools, Path.GetFullPath(source, task.OutputDirectory), cancellationToken).ConfigureAwait(false);
+            dispatcher.Enqueue(() => task.OutputFilename = clip);
+        }
+
         dispatcher.Enqueue(() =>
         {
             task.ProgressPercent = 100;
@@ -195,6 +210,78 @@ public sealed partial class YtDlpService(
             task.ProcessId = null;
             task.CompletedAt = DateTimeOffset.UtcNow;
         });
+    }
+
+    /// <summary>
+    /// Cuts the full-quality source into the clip file and deletes the source.
+    /// Returns the clip path.
+    /// </summary>
+    private async Task<string> TrimDownloadedFileAsync(DownloadTask task, ToolPaths tools, string source, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(source))
+        {
+            throw new YtDlpException("The downloaded file could not be found, so the clip could not be trimmed.");
+        }
+
+        var clip = ClipPathFor(source);
+        // FFmpeg picks the container from the extension, so keep it last.
+        var trimmed = Path.Combine(Path.GetDirectoryName(clip)!, $"{Path.GetFileNameWithoutExtension(clip)}.trimming{Path.GetExtension(clip)}");
+        dispatcher.Enqueue(() =>
+        {
+            task.State = DownloadState.Processing;
+            task.StatusText = "Trimming";
+            task.CurrentOperation = "Trimming the clip with FFmpeg...";
+            task.AppendLog($"Trimming the download to {FormatDuration(task.Request.Trim.StartSeconds)} through {FormatDuration(task.Request.Trim.EndSeconds)}.");
+        });
+
+        try
+        {
+            var result = await processRunner.RunAsync(
+                new ProcessRequest(tools.Ffmpeg, argumentBuilder.BuildTrimArguments(task.Request.Trim, source, trimmed),
+                    Environment: YtDlpProcessEnvironment.Create(tools)),
+                line =>
+                {
+                    dispatcher.Enqueue(() => task.AppendLog(line.Text, line.IsError, line.Timestamp));
+                    return ValueTask.CompletedTask;
+                },
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (result.WasCancelled) throw new OperationCanceledException(cancellationToken);
+            if (result.ExitCode != 0 || !File.Exists(trimmed))
+            {
+                throw new YtDlpException($"FFmpeg could not trim the clip (exit code {result.ExitCode}). Open the task log for details.");
+            }
+
+            File.Move(trimmed, clip, overwrite: true);
+            TryDelete(source);
+            return clip;
+        }
+        finally
+        {
+            TryDelete(trimmed);
+        }
+    }
+
+    /// <summary>The clip file name: the source name without the full-source marker.</summary>
+    internal static string ClipPathFor(string source)
+    {
+        var name = Path.GetFileNameWithoutExtension(source);
+        if (name.EndsWith(YtDlpArgumentBuilder.FullSourceMarker, StringComparison.Ordinal))
+            name = name[..^YtDlpArgumentBuilder.FullSourceMarker.Length];
+        else
+            name += ".clip";
+        return Path.Combine(Path.GetDirectoryName(source)!, name + Path.GetExtension(source));
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A leftover partial clip is harmless; the next trim overwrites it.
+        }
     }
 
     private static void ApplyProgress(DownloadTask task, ProgressSnapshot progress)

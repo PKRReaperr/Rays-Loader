@@ -8,12 +8,16 @@ public interface IYtDlpArgumentBuilder
 {
     IReadOnlyList<string> BuildProbeArguments(string url, DownloadRequest? request = null, string? javaScriptRuntime = null);
     IReadOnlyList<string> BuildDownloadArguments(DownloadRequest request, AppSettings settings, string? ffmpegDirectory, string? javaScriptRuntime = null);
+    IReadOnlyList<string> BuildTrimArguments(TrimRange trim, string inputPath, string outputPath);
 }
 
 public sealed class YtDlpArgumentBuilder : IYtDlpArgumentBuilder
 {
     public const string ProgressPrefix = "rays-progress:";
     public const string MediaIdPrefix = "rays-id:";
+
+    /// <summary>Marks the full source that a full-quality clip is trimmed from.</summary>
+    public const string FullSourceMarker = ".full-source";
     public const string ProgressTemplate = ProgressPrefix + "%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.fragment_index)s|%(progress.fragment_count)s|%(playlist_index)s|%(playlist_count)s";
 
     public IReadOnlyList<string> BuildProbeArguments(string url, DownloadRequest? request = null, string? javaScriptRuntime = null)
@@ -31,6 +35,11 @@ public sealed class YtDlpArgumentBuilder : IYtDlpArgumentBuilder
         var arguments = new List<string>
         {
             "--newline",
+            // yt-dlp otherwise prints in the Windows ANSI code page, which turns characters
+            // such as the full-width colon it puts in file names into "?". Ray's Loader
+            // reads the output as UTF-8 and opens the printed file path.
+            "--encoding",
+            "utf-8",
             "--continue",
             "--part",
             // --print implicitly enables quiet mode in yt-dlp. Restore normal
@@ -46,7 +55,7 @@ public sealed class YtDlpArgumentBuilder : IYtDlpArgumentBuilder
             request.OutputDirectory,
             "-o",
             request.Trim.Enabled
-                ? $"%(title).200B [%(id)s] {ClipRangeTag(request.Trim)}.%(ext)s"
+                ? $"%(title).200B [%(id)s] {ClipRangeTag(request.Trim)}{(request.Trim.Method is ClipDownloadMethod.DownloadThenTrim ? FullSourceMarker : string.Empty)}.%(ext)s"
                 : request.FilenameTemplate,
             "-f",
             BuildFormatSelector(request),
@@ -83,11 +92,9 @@ public sealed class YtDlpArgumentBuilder : IYtDlpArgumentBuilder
                 {
                     throw new ArgumentException("Precise cuts require a partial-download clip method.", nameof(request));
                 }
-                var postProcessor = request.Mode is DownloadMode.AudioOnly ? "ExtractAudio" : "Merger";
-                arguments.AddRange([
-                    "--postprocessor-args",
-                    $"{postProcessor}+ffmpeg_i:-ss {FormatNumber(request.Trim.StartSeconds)} -t {FormatNumber(request.Trim.EndSeconds - request.Trim.StartSeconds)}",
-                ]);
+                // yt-dlp downloads the whole source here; YtDlpService trims the finished
+                // file with BuildTrimArguments. Postprocessor arguments are not used because
+                // the Merger and ExtractAudio steps are skipped for single-file sources.
             }
             else
             {
@@ -229,6 +236,21 @@ public sealed class YtDlpArgumentBuilder : IYtDlpArgumentBuilder
             arguments.AddRange(["--js-runtimes", javaScriptRuntime]);
         }
     }
+
+    /// <summary>
+    /// FFmpeg arguments that cut a finished full-quality download to the clip range.
+    /// Streams are copied, so the clip starts at the keyframe nearest the start time.
+    /// </summary>
+    public IReadOnlyList<string> BuildTrimArguments(TrimRange trim, string inputPath, string outputPath) =>
+    [
+        "-hide_banner", "-nostdin", "-y",
+        "-ss", FormatNumber(trim.StartSeconds),
+        "-t", FormatNumber(trim.EndSeconds - trim.StartSeconds),
+        "-i", inputPath,
+        "-map", "0",
+        "-c", "copy",
+        outputPath,
+    ];
 
     /// <summary>The "[start-end]" part of a clip's file name, which identifies its files on disk.</summary>
     internal static string ClipRangeTag(TrimRange trim) => $"[{FormatNumber(trim.StartSeconds)}-{FormatNumber(trim.EndSeconds)}]";

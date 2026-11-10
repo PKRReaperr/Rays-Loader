@@ -82,7 +82,7 @@ public sealed class YtDlpArgumentBuilderTests
 
         Assert.Equal("bestvideo[height<=2160]+bestaudio/best", arguments[arguments.IndexOf("-f") + 1]);
         Assert.DoesNotContain("--download-sections", arguments);
-        Assert.Equal("Merger+ffmpeg_i:-ss 10 -t 8", arguments[arguments.IndexOf("--postprocessor-args") + 1]);
+        Assert.DoesNotContain("--postprocessor-args", arguments);
     }
 
     [Fact]
@@ -98,8 +98,35 @@ public sealed class YtDlpArgumentBuilderTests
 
         var arguments = _builder.BuildDownloadArguments(request, new AppSettings(), "C:\\Tools");
 
-        Assert.Equal("ExtractAudio+ffmpeg_i:-ss 20 -t 5", arguments[arguments.IndexOf("--postprocessor-args") + 1]);
+        Assert.DoesNotContain("--postprocessor-args", arguments);
         Assert.DoesNotContain("--download-sections", arguments);
+    }
+
+    [Fact]
+    public void FullQualityClipsDownloadTheSourceUnderItsOwnName()
+    {
+        var request = new DownloadRequest { Url = "https://example.test/v", OutputDirectory = "C:\\Media", Trim = new TrimRange(true, 5, 10) };
+        var partial = request with { Trim = request.Trim with { Method = ClipDownloadMethod.PartialDownload } };
+
+        var fullTemplate = _builder.BuildDownloadArguments(request, new AppSettings(), "C:\\Tools");
+        var partialTemplate = _builder.BuildDownloadArguments(partial, new AppSettings(), "C:\\Tools");
+
+        Assert.Equal("%(title).200B [%(id)s] [5-10].full-source.%(ext)s", fullTemplate[fullTemplate.IndexOf("-o") + 1]);
+        Assert.Equal("%(title).200B [%(id)s] [5-10].%(ext)s", partialTemplate[partialTemplate.IndexOf("-o") + 1]);
+        Assert.Equal("utf-8", fullTemplate[fullTemplate.IndexOf("--encoding") + 1]);
+    }
+
+    [Fact]
+    public void TrimArgumentsCopyTheClipRangeIntoTheOutput()
+    {
+        var arguments = _builder.BuildTrimArguments(new TrimRange(true, 20, 25.5), @"C:\Media\in.mp4", @"C:\Media\in.trimming.mp4");
+
+        Assert.Equal("20", arguments[arguments.IndexOf("-ss") + 1]);
+        Assert.Equal("5.5", arguments[arguments.IndexOf("-t") + 1]);
+        Assert.True(arguments.IndexOf("-ss") < arguments.IndexOf("-i"));
+        Assert.Equal(@"C:\Media\in.mp4", arguments[arguments.IndexOf("-i") + 1]);
+        Assert.Equal("copy", arguments[arguments.IndexOf("-c") + 1]);
+        Assert.Equal(@"C:\Media\in.trimming.mp4", arguments[^1]);
     }
 
     [Fact]

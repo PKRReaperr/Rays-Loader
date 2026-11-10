@@ -121,6 +121,14 @@ public sealed class YtDlpServiceTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(@"C:\Media\Clip [id] [5-10].full-source.mp4", @"C:\Media\Clip [id] [5-10].mp4")]
+    [InlineData(@"C:\Media\Clip [id] [5-10].mp4", @"C:\Media\Clip [id] [5-10].clip.mp4")]
+    public void ClipPathDropsTheFullSourceMarker(string source, string expected)
+    {
+        Assert.Equal(expected, YtDlpService.ClipPathFor(source));
+    }
+
     public void Dispose() => File.Delete(_tool);
 
     private sealed class ProbeProcessRunner(string json) : IProcessRunnerService

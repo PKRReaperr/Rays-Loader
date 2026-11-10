@@ -97,15 +97,17 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
 
     public void StopAll()
     {
-        foreach (var cancellation in _active.Values)
-        {
-            TryCancel(cancellation);
-        }
-
+        // Mark queued tasks first: cancelling an active task frees its slot, and the
+        // dispatcher may hand that slot to a waiting task the moment it is released.
         foreach (var task in _downloads.Where(item => item.State is DownloadState.Queued))
         {
             task.State = DownloadState.Cancelled;
             task.StatusText = "Cancelled";
+        }
+
+        foreach (var cancellation in _active.Values)
+        {
+            TryCancel(cancellation);
         }
     }
 
