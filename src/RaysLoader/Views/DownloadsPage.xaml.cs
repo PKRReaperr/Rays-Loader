@@ -45,14 +45,8 @@ public sealed partial class DownloadsPage : Page
     // Keeps the table as wide as the viewport so star columns fill it and long titles trim.
     private void TableScroller_SizeChanged(object sender, SizeChangedEventArgs e) => TableGrid.Width = Math.Max(TableGrid.MinWidth, e.NewSize.Width);
 
-    private async void StopAllToggle_Click(object sender, RoutedEventArgs e)
+    private async void StopAll_Click(object sender, RoutedEventArgs e)
     {
-        if (StopAllToggle.IsChecked != true)
-        {
-            ViewModel.StopAllRemaining = false;
-            return;
-        }
-
         if (_settings.Current.ConfirmBeforeStoppingAll)
         {
             var confirmation = new ContentDialog
@@ -64,14 +58,10 @@ public sealed partial class DownloadsPage : Page
                 CloseButtonText = "Keep downloading",
                 DefaultButton = ContentDialogButton.Close,
             };
-            if (await confirmation.ShowThemedAsync() != ContentDialogResult.Primary)
-            {
-                StopAllToggle.IsChecked = false;
-                return;
-            }
+            if (await confirmation.ShowThemedAsync() != ContentDialogResult.Primary) return;
         }
 
-        ViewModel.StopAllRemaining = true;
+        ViewModel.StopAllCommand.Execute(null);
     }
 
     private void Root_DragOver(object sender, DragEventArgs e)

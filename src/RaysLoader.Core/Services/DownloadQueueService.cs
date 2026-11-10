@@ -12,15 +12,9 @@ public interface IDownloadExecutor
     Task ExecuteAsync(DownloadTask task, CancellationToken cancellationToken);
 }
 
-public sealed class DownloadExecutor(IYtDlpService ytDlpService) : IDownloadExecutor
-{
-    public Task ExecuteAsync(DownloadTask task, CancellationToken cancellationToken) => ytDlpService.ExecuteDownloadAsync(task, cancellationToken);
-}
-
 public interface IDownloadQueueService
 {
     ReadOnlyObservableCollection<DownloadTask> Downloads { get; }
-    bool StopAllRemaining { get; set; }
     DownloadTask Enqueue(DownloadRequest request, string? title = null, bool startImmediately = true);
     void StartQueued();
     void Stop(DownloadTask task);
@@ -47,7 +41,6 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Task _dispatcherTask;
     private AppSettings _observedSettings;
-    private volatile bool _stopAllRemaining;
 
     public DownloadQueueService(IDownloadExecutor executor, ISettingsService settingsService, IUiDispatcher dispatcher)
     {
@@ -65,7 +58,6 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
     }
 
     public ReadOnlyObservableCollection<DownloadTask> Downloads { get; }
-    public bool StopAllRemaining { get => _stopAllRemaining; set => _stopAllRemaining = value; }
     internal int ConcurrencyLimit => _slots.Limit;
 
     public DownloadTask Enqueue(DownloadRequest request, string? title = null, bool startImmediately = true)
@@ -79,7 +71,6 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
 
     public void StartQueued()
     {
-        StopAllRemaining = false;
         foreach (var task in _downloads.Where(item => item.State is DownloadState.Queued).ToArray())
         {
             Schedule(task);
@@ -106,7 +97,6 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
 
     public void StopAll()
     {
-        StopAllRemaining = true;
         foreach (var cancellation in _active.Values)
         {
             TryCancel(cancellation);
@@ -126,7 +116,6 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
             return;
         }
 
-        StopAllRemaining = false;
         task.ErrorMessage = string.Empty;
         task.ProgressPercent = 0;
         task.DownloadSpeed = string.Empty;
@@ -252,8 +241,9 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
         }
     }
 
-    private bool IsRunnable(DownloadTask task) =>
-        !StopAllRemaining && task.State is DownloadState.Queued && _known.ContainsKey(task.Id);
+    // Stop and Stop All mark queued tasks Cancelled, so a task that is no longer
+    // Queued (or was removed) when the dispatcher reaches it is skipped.
+    private bool IsRunnable(DownloadTask task) => task.State is DownloadState.Queued && _known.ContainsKey(task.Id);
 
     private async Task RunTaskAsync(DownloadTask task, CancellationTokenSource taskCancellation)
     {

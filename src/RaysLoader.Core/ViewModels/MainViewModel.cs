@@ -27,9 +27,6 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private DownloadFilter selectedFilter;
 
-    [ObservableProperty]
-    private bool stopAllRemaining;
-
     public MainViewModel(IDownloadQueueService queue)
     {
         _queue = queue;
@@ -53,11 +50,6 @@ public sealed partial class MainViewModel : ObservableObject
     public event EventHandler<DownloadTask>? LogRequested;
 
     partial void OnSelectedFilterChanged(DownloadFilter value) => Refresh();
-    partial void OnStopAllRemainingChanged(bool value)
-    {
-        if (value) _queue.StopAll();
-        else _queue.StopAllRemaining = false;
-    }
 
     [RelayCommand]
     private void AddDownload() => AddDownloadRequested?.Invoke(this, EventArgs.Empty);
@@ -72,11 +64,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void RetryAllFailed() => _queue.RetryAllFailed();
 
     [RelayCommand(CanExecute = nameof(CanStartQueue))]
-    private void StartQueue()
-    {
-        StopAllRemaining = false;
-        _queue.StartQueued();
-    }
+    private void StartQueue() => _queue.StartQueued();
 
     private bool CanStartQueue() => QueuedCount > 0;
 
@@ -137,27 +125,69 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void DownloadsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs eventArgs)
     {
+        if (eventArgs.Action is NotifyCollectionChangedAction.Reset)
+        {
+            Refresh();
+            return;
+        }
         if (eventArgs.OldItems is not null)
         {
-            foreach (DownloadTask task in eventArgs.OldItems) task.PropertyChanged -= TaskPropertyChanged;
+            foreach (DownloadTask task in eventArgs.OldItems)
+            {
+                task.PropertyChanged -= TaskPropertyChanged;
+                _visibleDownloads.Remove(task);
+            }
         }
         if (eventArgs.NewItems is not null)
         {
-            foreach (DownloadTask task in eventArgs.NewItems) task.PropertyChanged += TaskPropertyChanged;
+            foreach (DownloadTask task in eventArgs.NewItems)
+            {
+                task.PropertyChanged += TaskPropertyChanged;
+                UpdateVisibility(task);
+            }
         }
-        Refresh();
+        NotifyCountsChanged();
     }
 
     private void TaskPropertyChanged(object? sender, PropertyChangedEventArgs eventArgs)
     {
-        if (eventArgs.PropertyName is nameof(DownloadTask.State)) Refresh();
+        if (eventArgs.PropertyName is not nameof(DownloadTask.State) || sender is not DownloadTask task) return;
+        UpdateVisibility(task);
+        NotifyCountsChanged();
     }
 
+    /// <summary>Rebuilds the visible list, for a filter change.</summary>
     private void Refresh()
     {
         var matching = _queue.Downloads.Where(MatchesFilter).OrderByDescending(task => task.CreatedAt).ToArray();
         _visibleDownloads.Clear();
         foreach (var task in matching) _visibleDownloads.Add(task);
+        NotifyCountsChanged();
+    }
+
+    /// <summary>
+    /// Adds or removes one task so the list keeps its scroll position and focus,
+    /// instead of rebuilding every row whenever any download changes state.
+    /// </summary>
+    private void UpdateVisibility(DownloadTask task)
+    {
+        var index = _visibleDownloads.IndexOf(task);
+        var matches = MatchesFilter(task);
+        if (matches && index < 0)
+        {
+            // Newest first, matching the order Refresh produces.
+            var position = 0;
+            while (position < _visibleDownloads.Count && _visibleDownloads[position].CreatedAt >= task.CreatedAt) position++;
+            _visibleDownloads.Insert(position, task);
+        }
+        else if (!matches && index >= 0)
+        {
+            _visibleDownloads.RemoveAt(index);
+        }
+    }
+
+    private void NotifyCountsChanged()
+    {
         OnPropertyChanged(nameof(AllCount));
         OnPropertyChanged(nameof(RunningCount));
         OnPropertyChanged(nameof(QueuedCount));

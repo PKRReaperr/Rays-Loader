@@ -77,15 +77,8 @@ public sealed partial class AddDownloadViewModel(IYtDlpService ytDlpService, ISe
     {
         get
         {
-            var lines = Urls.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (lines.Length == 0) return "Enter one URL per line.";
-            var valid = new HashSet<string>(StringComparer.Ordinal);
-            var invalid = 0;
-            foreach (var line in lines)
-            {
-                if (Uri.TryCreate(line, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https") valid.Add(uri.AbsoluteUri);
-                else invalid++;
-            }
+            var (valid, invalid, _) = UrlInputParser.Classify(Urls);
+            if (valid.Count == 0 && invalid == 0) return "Enter one URL per line.";
             var ready = valid.Count == 1 ? "1 URL ready to queue" : $"{valid.Count} URLs ready to queue";
             return invalid == 0 ? ready : $"{ready} | {invalid} invalid line{(invalid == 1 ? string.Empty : "s")}";
         }

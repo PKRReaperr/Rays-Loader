@@ -7,10 +7,10 @@ using RaysLoader.Settings;
 
 namespace RaysLoader.Services;
 
-public interface IYtDlpService
+/// <summary>Analyzes links and runs downloads; the queue runs downloads through <see cref="IDownloadExecutor"/>.</summary>
+public interface IYtDlpService : IDownloadExecutor
 {
     Task<MediaMetadata> AnalyzeAsync(DownloadRequest request, CancellationToken cancellationToken = default);
-    Task ExecuteDownloadAsync(DownloadTask task, CancellationToken cancellationToken = default);
 }
 
 public sealed partial class YtDlpService(
@@ -61,7 +61,7 @@ public sealed partial class YtDlpService(
         }
     }
 
-    public async Task ExecuteDownloadAsync(DownloadTask task, CancellationToken cancellationToken = default)
+    public async Task ExecuteAsync(DownloadTask task, CancellationToken cancellationToken)
     {
         await toolMaintenanceService.WaitForIdleAsync(cancellationToken).ConfigureAwait(false);
         var settings = settingsService.Current;
@@ -90,8 +90,11 @@ public sealed partial class YtDlpService(
         {
             seekTimeoutCancellation.CancelAfter(TimeSpan.FromMinutes(2));
         }
+        // Set from yt-dlp's output once the media is resolved; the clip monitor
+        // uses it to count only this download's partial files.
+        string? mediaId = null;
         var activityTask = task.Request.Trim.Enabled
-            ? MonitorTrimActivityAsync(task, dispatcher, seekTimeoutCancellation, downloadThenTrim, activityCancellation.Token)
+            ? MonitorTrimActivityAsync(task, () => Volatile.Read(ref mediaId), dispatcher, seekTimeoutCancellation, downloadThenTrim, activityCancellation.Token)
             : Task.CompletedTask;
         ProcessRunResult result;
         try
@@ -130,6 +133,10 @@ public sealed partial class YtDlpService(
                                 }
                             }
                         });
+                    }
+                    else if (line.Text.StartsWith(YtDlpArgumentBuilder.MediaIdPrefix, StringComparison.Ordinal))
+                    {
+                        Volatile.Write(ref mediaId, line.Text[YtDlpArgumentBuilder.MediaIdPrefix.Length..].Trim());
                     }
                     else if (line.Text.StartsWith("rays-file:", StringComparison.Ordinal))
                     {
@@ -217,6 +224,7 @@ public sealed partial class YtDlpService(
 
     private static async Task MonitorTrimActivityAsync(
         DownloadTask task,
+        Func<string?> mediaId,
         IUiDispatcher dispatcher,
         CancellationTokenSource seekTimeoutCancellation,
         bool downloadThenTrim,
@@ -229,7 +237,7 @@ public sealed partial class YtDlpService(
         {
             await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
             var elapsed = DateTimeOffset.UtcNow - started;
-            var receivedBytes = FindRecentPartialBytes(task.OutputDirectory, started.UtcDateTime);
+            var receivedBytes = FindClipPartialBytes(task.OutputDirectory, task.Request.Trim, mediaId(), started.UtcDateTime);
             if (receivedBytes > 0)
             {
                 seekTimeoutCancellation.CancelAfter(Timeout.InfiniteTimeSpan);
@@ -266,14 +274,26 @@ public sealed partial class YtDlpService(
         }
     }
 
-    private static long FindRecentPartialBytes(string outputDirectory, DateTime startedUtc)
+    /// <summary>
+    /// Sums the partial files that belong to this clip. Other downloads can share the
+    /// output folder, so a file must carry this clip's range tag and the media id that
+    /// the clip file name template includes. An id with characters yt-dlp would replace
+    /// in a file name is matched on the range tag alone, so the seek timeout never fires
+    /// on a transfer that is actually running.
+    /// </summary>
+    internal static long FindClipPartialBytes(string outputDirectory, TrimRange trim, string? mediaId, DateTime startedUtc)
     {
+        if (string.IsNullOrEmpty(mediaId)) return 0;
+        var rangeTag = YtDlpArgumentBuilder.ClipRangeTag(trim);
+        var idTag = mediaId.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 ? $"[{mediaId}]" : string.Empty;
         try
         {
             if (!Directory.Exists(outputDirectory)) return 0;
             return Directory.EnumerateFiles(outputDirectory, "*.part", SearchOption.TopDirectoryOnly)
                 .Select(path => new FileInfo(path))
-                .Where(file => file.LastWriteTimeUtc >= startedUtc.AddSeconds(-2))
+                .Where(file => file.Name.Contains(rangeTag, StringComparison.Ordinal)
+                    && file.Name.Contains(idTag, StringComparison.Ordinal)
+                    && file.LastWriteTimeUtc >= startedUtc.AddSeconds(-2))
                 .Sum(file => file.Length);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or DirectoryNotFoundException)

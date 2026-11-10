@@ -36,12 +36,12 @@ public sealed class UrlAndStateTests
     }
 
     [Fact]
-    public void AllowsExpectedDownloadStateTransitions()
+    public void ClassifyCountsValidAndInvalidLines()
     {
-        Assert.True(DownloadStateMachine.CanTransition(DownloadState.Queued, DownloadState.Preparing));
-        Assert.True(DownloadStateMachine.CanTransition(DownloadState.Downloading, DownloadState.Processing));
-        Assert.True(DownloadStateMachine.CanTransition(DownloadState.Failed, DownloadState.Queued));
-        Assert.False(DownloadStateMachine.CanTransition(DownloadState.Completed, DownloadState.Downloading));
+        var result = UrlInputParser.Classify("https://example.test/one\nnot a url\n\nhttps://example.test/one\nftp://example.test/two");
+
+        Assert.Equal(["https://example.test/one"], result.Valid.Select(uri => uri.AbsoluteUri));
+        Assert.Equal(2, result.InvalidCount);
     }
 
     [Fact]

@@ -416,7 +416,7 @@ public sealed class AddDownloadViewModelTests
     private sealed class StubYtDlpService(MediaMetadata metadata) : IYtDlpService
     {
         public Task<MediaMetadata> AnalyzeAsync(DownloadRequest request, CancellationToken cancellationToken = default) => Task.FromResult(metadata);
-        public Task ExecuteDownloadAsync(DownloadTask task, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task ExecuteAsync(DownloadTask task, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class AuthenticationFailureService : IYtDlpService
@@ -424,7 +424,7 @@ public sealed class AddDownloadViewModelTests
         public Task<MediaMetadata> AnalyzeAsync(DownloadRequest request, CancellationToken cancellationToken = default) =>
             Task.FromException<MediaMetadata>(new YtDlpException("This media requires authentication. Open Authentication, sign in through your browser, and analyze again."));
 
-        public Task ExecuteDownloadAsync(DownloadTask task, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task ExecuteAsync(DownloadTask task, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class PerUrlYtDlpService : IYtDlpService
@@ -443,7 +443,7 @@ public sealed class AddDownloadViewModelTests
                 "ExampleSite"));
         }
 
-        public Task ExecuteDownloadAsync(DownloadTask task, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task ExecuteAsync(DownloadTask task, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class SignalingYtDlpService(MediaMetadata metadata) : IYtDlpService
@@ -458,7 +458,7 @@ public sealed class AddDownloadViewModelTests
             return metadata with { Url = request.Url };
         }
 
-        public Task ExecuteDownloadAsync(DownloadTask task, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task ExecuteAsync(DownloadTask task, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)

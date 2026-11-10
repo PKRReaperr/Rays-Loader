@@ -13,6 +13,7 @@ public interface IYtDlpArgumentBuilder
 public sealed class YtDlpArgumentBuilder : IYtDlpArgumentBuilder
 {
     public const string ProgressPrefix = "rays-progress:";
+    public const string MediaIdPrefix = "rays-id:";
     public const string ProgressTemplate = ProgressPrefix + "%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.fragment_index)s|%(progress.fragment_count)s|%(playlist_index)s|%(playlist_count)s";
 
     public IReadOnlyList<string> BuildProbeArguments(string url, DownloadRequest? request = null, string? javaScriptRuntime = null)
@@ -38,12 +39,14 @@ public sealed class YtDlpArgumentBuilder : IYtDlpArgumentBuilder
             "--print",
             "before_dl:rays-title:%(title)s",
             "--print",
+            "before_dl:" + MediaIdPrefix + "%(id)s",
+            "--print",
             "after_move:rays-file:%(filepath)s",
             "-P",
             request.OutputDirectory,
             "-o",
             request.Trim.Enabled
-                ? $"%(title).200B [%(id)s] [{FormatNumber(request.Trim.StartSeconds)}-{FormatNumber(request.Trim.EndSeconds)}].%(ext)s"
+                ? $"%(title).200B [%(id)s] {ClipRangeTag(request.Trim)}.%(ext)s"
                 : request.FilenameTemplate,
             "-f",
             BuildFormatSelector(request),
@@ -226,6 +229,9 @@ public sealed class YtDlpArgumentBuilder : IYtDlpArgumentBuilder
             arguments.AddRange(["--js-runtimes", javaScriptRuntime]);
         }
     }
+
+    /// <summary>The "[start-end]" part of a clip's file name, which identifies its files on disk.</summary>
+    internal static string ClipRangeTag(TrimRange trim) => $"[{FormatNumber(trim.StartSeconds)}-{FormatNumber(trim.EndSeconds)}]";
 
     private static string FormatNumber(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
 }

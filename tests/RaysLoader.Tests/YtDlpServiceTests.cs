@@ -98,6 +98,29 @@ public sealed class YtDlpServiceTests : IDisposable
         Assert.Contains("HTTP 401", message);
     }
 
+    [Fact]
+    public void ClipByteCountIgnoresOtherDownloadsInTheSameFolder()
+    {
+        var directory = Directory.CreateTempSubdirectory("RaysLoaderClip").FullName;
+        try
+        {
+            var trim = new TrimRange(Enabled: true, StartSeconds: 10, EndSeconds: 20.5);
+            var started = DateTime.UtcNow.AddSeconds(-1);
+            File.WriteAllBytes(Path.Combine(directory, "Clip [abc123] [10-20.5].f137.mp4.part"), new byte[300]);
+            File.WriteAllBytes(Path.Combine(directory, "Other [xyz789] [10-20.5].mp4.part"), new byte[5000]);
+            File.WriteAllBytes(Path.Combine(directory, "Whole video [abc123].mp4.part"), new byte[7000]);
+
+            Assert.Equal(0, YtDlpService.FindClipPartialBytes(directory, trim, null, started));
+            Assert.Equal(300, YtDlpService.FindClipPartialBytes(directory, trim, "abc123", started));
+            // An id yt-dlp would rewrite in a file name falls back to the range tag alone.
+            Assert.Equal(5300, YtDlpService.FindClipPartialBytes(directory, trim, "a/b", started));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     public void Dispose() => File.Delete(_tool);
 
     private sealed class ProbeProcessRunner(string json) : IProcessRunnerService
