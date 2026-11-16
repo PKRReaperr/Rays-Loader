@@ -50,7 +50,8 @@ public sealed partial class AddDownloadDialog : ContentDialog
     {
         if (XamlRoot is null) return;
         var viewport = XamlRoot.Size;
-        ContentPanel.Width = Math.Clamp((viewport.Width * 0.68) - 60, MinimumContentWidth, PreferredContentWidth);
+        // Leaves room for the dialog's own padding and a margin to the window edge.
+        ContentPanel.Width = Math.Clamp(viewport.Width - 140, MinimumContentWidth, PreferredContentWidth);
         OptionsScrollViewer.MaxHeight = Math.Clamp(viewport.Height - 180, MinimumScrollHeight, PreferredScrollHeight);
     }
 

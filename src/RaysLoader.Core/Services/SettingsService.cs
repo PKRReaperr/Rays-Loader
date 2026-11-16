@@ -197,8 +197,8 @@ public sealed class SettingsService : ISettingsService, ISettingsChangeNotifier
             settings.BrowserCookies = AuthenticationOptions.Browsers[0].Value;
         settings.MaximumSimultaneousDownloads = Math.Clamp(settings.MaximumSimultaneousDownloads, 1, 8);
         settings.ConcurrentFragments = Math.Clamp(settings.ConcurrentFragments, 1, 32);
-        settings.WindowWidth = Math.Clamp(settings.WindowWidth, 800, 7680);
-        settings.WindowHeight = Math.Clamp(settings.WindowHeight, 600, 4320);
+        settings.WindowWidth = Math.Clamp(settings.WindowWidth, WindowPlacement.MinimumWidth, 7680);
+        settings.WindowHeight = Math.Clamp(settings.WindowHeight, WindowPlacement.MinimumHeight, 4320);
         settings.DefaultVideoQuality = videoQualities.FirstOrDefault(
             quality => quality.Equals(settings.DefaultVideoQuality, StringComparison.OrdinalIgnoreCase)) ?? "best";
         settings.DefaultOutputDirectory = AppPaths.NormalizeOutputDirectory(settings.DefaultOutputDirectory);

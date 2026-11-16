@@ -29,6 +29,7 @@ public sealed partial class MainWindow : Window
     private bool _startupFlowStarted;
     private bool _closeAfterSave;
     private bool _closeInProgress;
+    private double _minimumSizeScale;
 
     public MainWindow(
         MainViewModel viewModel,
@@ -59,6 +60,8 @@ public sealed partial class MainWindow : Window
 
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", AppIdentity.IconFileName));
         RestoreWindowPlacement(settingsService.Current);
+        ApplyMinimumWindowSize();
+        RootGrid.SizeChanged += RootGrid_SizeChanged;
         AppWindow.Closing += AppWindow_Closing;
         AllItem.IsChecked = true;
         ShowDownloads();
@@ -145,6 +148,7 @@ public sealed partial class MainWindow : Window
         if (_startupFlowStarted) return;
         _startupFlowStarted = true;
         RootGrid.Loaded -= RootGrid_Loaded;
+        RootGrid.XamlRoot.Changed += XamlRoot_Changed;
         if (!_settingsService.Current.HasCompletedOnboarding) await ShowOnboardingAsync();
         if (_settingsService.Current.AutomaticallyUpdateYtDlp)
         {
@@ -281,26 +285,34 @@ public sealed partial class MainWindow : Window
             presenter.Minimize();
     }
 
+    /// <summary>
+    /// Opens the window at its saved size. The size is stored in effective pixels and
+    /// scaled for the target display, so the layout gets the same room at any
+    /// display scale, and the window never opens larger than the screen.
+    /// </summary>
     private void RestoreWindowPlacement(AppSettings settings)
     {
-        if (!settings.RememberWindowPlacement)
-        {
-            var defaults = new AppSettings();
-            AppWindow.Resize(new SizeInt32(defaults.WindowWidth, defaults.WindowHeight));
-            return;
-        }
-
-        var size = new SizeInt32(settings.WindowWidth, settings.WindowHeight);
-        if (settings.WindowX is { } x && settings.WindowY is { } y &&
-            DisplayArea.GetFromRect(new RectInt32(x, y, size.Width, size.Height), DisplayAreaFallback.None) is not null)
+        var saved = settings.RememberWindowPlacement ? settings : new AppSettings();
+        DisplayArea? area = null;
+        int? x = null;
+        int? y = null;
+        if (saved.WindowX is { } savedX && saved.WindowY is { } savedY)
         {
             // Only restore a position that is still on a connected display.
-            AppWindow.MoveAndResize(new RectInt32(x, y, size.Width, size.Height));
+            area = DisplayArea.GetFromRect(new RectInt32(savedX, savedY, saved.WindowWidth, saved.WindowHeight), DisplayAreaFallback.None);
+            if (area is not null)
+            {
+                x = savedX;
+                y = savedY;
+            }
         }
-        else
-        {
-            AppWindow.Resize(size);
-        }
+
+        area ??= DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
+        var placement = WindowPlacement.Fit(saved.WindowWidth, saved.WindowHeight, DisplayScale(area), ToPixelRect(area.WorkArea), x, y);
+        AppWindow.MoveAndResize(new RectInt32(placement.X, placement.Y, placement.Width, placement.Height));
+        // Moving onto a display with a different scale can make Windows rescale the window.
+        if (AppWindow.Size.Width != placement.Width || AppWindow.Size.Height != placement.Height)
+            AppWindow.Resize(new SizeInt32(placement.Width, placement.Height));
     }
 
     private static void CaptureWindowPlacement(AppWindow window, AppSettings settings)
@@ -309,11 +321,59 @@ public sealed partial class MainWindow : Window
         // A minimized or maximized window reports bounds that make a poor restore
         // size, so keep the last placement recorded in the normal state.
         if (window.Presenter is OverlappedPresenter { State: not OverlappedPresenterState.Restored }) return;
-        settings.WindowWidth = window.Size.Width;
-        settings.WindowHeight = window.Size.Height;
+        var scale = WindowScale(window);
+        settings.WindowWidth = WindowPlacement.ToEffective(window.Size.Width, scale);
+        settings.WindowHeight = WindowPlacement.ToEffective(window.Size.Height, scale);
         settings.WindowX = window.Position.X;
         settings.WindowY = window.Position.Y;
     }
+
+    /// <summary>Stops the window from being resized below what the layout is designed for.</summary>
+    private void ApplyMinimumWindowSize()
+    {
+        if (AppWindow.Presenter is not OverlappedPresenter presenter) return;
+        var scale = WindowScale(AppWindow);
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
+        var (width, height) = WindowPlacement.MinimumSize(scale, ToPixelRect(area.WorkArea));
+        presenter.PreferredMinimumWidth = width;
+        presenter.PreferredMinimumHeight = height;
+        _minimumSizeScale = scale;
+    }
+
+    // The minimum is set in physical pixels, so it follows the window to a display with a different scale.
+    private void XamlRoot_Changed(XamlRoot sender, XamlRootChangedEventArgs args)
+    {
+        if (WindowScale(AppWindow) != _minimumSizeScale) ApplyMinimumWindowSize();
+    }
+
+    private void RootGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var compact = AdaptiveLayout.IsCompact(e.NewSize.Width);
+        RailColumn.Width = new GridLength(compact ? 184 : 220);
+        // The rail shows the same counts, and the title bar has no room for both.
+        QueueStatusText.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private static PixelRect ToPixelRect(RectInt32 rect) => new(rect.X, rect.Y, rect.Width, rect.Height);
+
+    private static double WindowScale(AppWindow window)
+    {
+        var dpi = GetDpiForWindow(Microsoft.UI.Win32Interop.GetWindowFromWindowId(window.Id));
+        return dpi == 0 ? 1 : dpi / 96.0;
+    }
+
+    private static double DisplayScale(DisplayArea area)
+    {
+        const int EffectiveDpi = 0;
+        var monitor = Microsoft.UI.Win32Interop.GetMonitorFromDisplayId(area.DisplayId);
+        return GetDpiForMonitor(monitor, EffectiveDpi, out var dpi, out _) == 0 && dpi != 0 ? dpi / 96.0 : 1;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr window);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr monitor, int dpiType, out uint dpiX, out uint dpiY);
 
     private void ApplyTheme(AppTheme theme) => RootGrid.RequestedTheme = theme switch
     {

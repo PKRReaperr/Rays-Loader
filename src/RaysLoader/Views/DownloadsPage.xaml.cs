@@ -13,6 +13,8 @@ public sealed partial class DownloadsPage : Page
 {
     private readonly IDownloadQueueService _queue;
     private readonly ISettingsService _settings;
+    private XamlRoot? _observedXamlRoot;
+    private bool? _compact;
 
     public DownloadsPage(MainViewModel viewModel, IDownloadQueueService queue, ISettingsService settings)
     {
@@ -23,6 +25,7 @@ public sealed partial class DownloadsPage : Page
         DataContext = viewModel;
         viewModel.AddDownloadRequested += AddDownloadRequested;
         viewModel.LogRequested += LogRequested;
+        Loaded += DownloadsPage_Loaded;
         Unloaded += DownloadsPage_Unloaded;
     }
 
@@ -43,7 +46,38 @@ public sealed partial class DownloadsPage : Page
     private void ViewTerminal_Click(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.Tag is DownloadTask task) ViewModel.ShowLogCommand.Execute(task); }
 
     // Keeps the table as wide as the viewport so star columns fill it and long titles trim.
-    private void TableScroller_SizeChanged(object sender, SizeChangedEventArgs e) => TableGrid.Width = Math.Max(TableGrid.MinWidth, e.NewSize.Width);
+    private void TableScroller_SizeChanged(object sender, SizeChangedEventArgs e) => FitTableToViewport();
+
+    private void FitTableToViewport() => TableGrid.Width = Math.Max(TableGrid.MinWidth, TableScroller.ActualWidth);
+
+    private void DownloadsPage_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (_observedXamlRoot != XamlRoot)
+        {
+            if (_observedXamlRoot is not null) _observedXamlRoot.Changed -= XamlRoot_Changed;
+            _observedXamlRoot = XamlRoot;
+            if (_observedXamlRoot is not null) _observedXamlRoot.Changed += XamlRoot_Changed;
+        }
+        ApplyLayout();
+    }
+
+    private void XamlRoot_Changed(XamlRoot sender, XamlRootChangedEventArgs args) => ApplyLayout();
+
+    /// <summary>
+    /// Switches between the wide and compact layouts. The compact layout gives the
+    /// table the room: tighter padding, no counters (the rail shows the same counts),
+    /// and no thumbnail or format column.
+    /// </summary>
+    private void ApplyLayout()
+    {
+        var compact = AdaptiveLayout.IsCompact(XamlRoot);
+        if (_compact == compact) return;
+        _compact = compact;
+        ContentGrid.Padding = compact ? new Thickness(24, 24, 24, 22) : new Thickness(36, 30, 36, 28);
+        Counters.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        ((DownloadTableColumns)Resources["TableColumns"]).Apply(compact);
+        FitTableToViewport();
+    }
 
     private async void StopAll_Click(object sender, RoutedEventArgs e)
     {
@@ -101,5 +135,7 @@ public sealed partial class DownloadsPage : Page
     {
         ViewModel.AddDownloadRequested -= AddDownloadRequested;
         ViewModel.LogRequested -= LogRequested;
+        if (_observedXamlRoot is not null) _observedXamlRoot.Changed -= XamlRoot_Changed;
+        _observedXamlRoot = null;
     }
 }

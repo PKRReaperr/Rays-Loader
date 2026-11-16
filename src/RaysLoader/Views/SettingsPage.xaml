@@ -22,7 +22,10 @@
             </Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Bottom" Spacing="10">
                 <TextBlock Style="{StaticResource RlLabelTextStyle}" Foreground="{ThemeResource RlAccentTextBrush}" Text="// CONFIGURATION" />
-                <TextBlock Style="{StaticResource RlDisplayTextStyle}" Text="SETTINGS" AutomationProperties.HeadingLevel="Level1" AutomationProperties.Name="Settings" />
+                <!-- Scales the heading down instead of clipping it when the window is narrow. -->
+                <Viewbox HorizontalAlignment="Left" Stretch="Uniform" StretchDirection="DownOnly">
+                    <TextBlock Style="{StaticResource RlDisplayTextStyle}" Text="SETTINGS" AutomationProperties.HeadingLevel="Level1" AutomationProperties.Name="Settings" />
+                </Viewbox>
             </StackPanel>
             <StackPanel Grid.Column="1" VerticalAlignment="Bottom" Orientation="Horizontal" Spacing="12">
                 <ProgressRing Width="20" Height="20" IsActive="{Binding IsBusy}" />

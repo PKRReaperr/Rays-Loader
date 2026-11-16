@@ -4,8 +4,10 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:models="using:RaysLoader.Models"
     xmlns:controls="using:RaysLoader.Controls"
+    xmlns:views="using:RaysLoader.Views"
     NavigationCacheMode="Required">
     <Page.Resources>
+        <views:DownloadTableColumns x:Key="TableColumns" />
         <Style x:Key="TagBorderStyle" TargetType="Border">
             <Setter Property="HorizontalAlignment" Value="Left" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -29,7 +31,7 @@
     <Grid x:Name="Root" AllowDrop="True" DragOver="Root_DragOver" Drop="Root_Drop" Background="{ThemeResource RlBackgroundBrush}">
         <controls:BlueprintGrid LineBrush="{ThemeResource RlGridLineBrush}" CellSize="48" />
 
-        <Grid Padding="36,30,36,28" RowSpacing="22">
+        <Grid x:Name="ContentGrid" Padding="36,30,36,28" RowSpacing="22">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -46,9 +48,12 @@
                     <TextBlock Style="{StaticResource RlLabelTextStyle}" Foreground="{ThemeResource RlAccentTextBrush}">
                         <Run Text="// " /><Run Text="{Binding SelectedFilter, Converter={StaticResource UppercaseConverter}}" />
                     </TextBlock>
-                    <TextBlock Style="{StaticResource RlDisplayTextStyle}" Text="DOWNLOADS" AutomationProperties.HeadingLevel="Level1" AutomationProperties.Name="Downloads" />
+                    <!-- Scales the heading down instead of clipping it when the window is narrow. -->
+                    <Viewbox HorizontalAlignment="Left" Stretch="Uniform" StretchDirection="DownOnly">
+                        <TextBlock Style="{StaticResource RlDisplayTextStyle}" Text="DOWNLOADS" AutomationProperties.HeadingLevel="Level1" AutomationProperties.Name="Downloads" />
+                    </Viewbox>
                 </StackPanel>
-                <Border Grid.Column="1" VerticalAlignment="Bottom" Background="{ThemeResource RlBackgroundBrush}" BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="1,1,0,1">
+                <Border x:Name="Counters" Grid.Column="1" VerticalAlignment="Bottom" Background="{ThemeResource RlBackgroundBrush}" BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="1,1,0,1">
                     <StackPanel Orientation="Horizontal">
                         <Border Padding="18,10,18,12" MinWidth="96" BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="0,0,1,0">
                             <StackPanel Spacing="6">
@@ -119,20 +124,21 @@
             <Grid Grid.Row="2">
                 <Border Background="{ThemeResource RlBackgroundBrush}" BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="1">
                     <!-- A horizontal ScrollViewer measures content with infinite width, so the
-                         table is sized to the viewport in code; it only scrolls below MinWidth. -->
+                         table is sized to the viewport in code; it only scrolls below MinWidth.
+                         The compact layout lowers MinWidth and drops columns (DownloadTableColumns). -->
                     <ScrollViewer x:Name="TableScroller" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" SizeChanged="TableScroller_SizeChanged">
-                        <Grid x:Name="TableGrid" MinWidth="880">
+                        <Grid x:Name="TableGrid" MinWidth="{Binding MinimumTableWidth, Source={StaticResource TableColumns}}">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="38" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
                             <Grid BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="0,0,0,1" ColumnSpacing="16" Padding="16,0,14,0">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="{Binding Thumbnail, Source={StaticResource TableColumns}}" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="124" />
-                                    <ColumnDefinition Width="230" />
-                                    <ColumnDefinition Width="96" />
+                                    <ColumnDefinition Width="{Binding Status, Source={StaticResource TableColumns}}" />
+                                    <ColumnDefinition Width="{Binding Progress, Source={StaticResource TableColumns}}" />
+                                    <ColumnDefinition Width="{Binding Format, Source={StaticResource TableColumns}}" />
                                     <ColumnDefinition Width="Auto" MinWidth="124" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource RlLabelTextStyle}" FontSize="10" Text="TITLE" />
@@ -165,11 +171,11 @@
                                             <Rectangle Fill="{ThemeResource RlAccentSoftBrush}" Visibility="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToneVisibilityConverter}, ConverterParameter=Active}" />
                                             <Grid ColumnSpacing="16" Padding="16,12,14,12">
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="64" />
+                                                    <ColumnDefinition Width="{Binding Thumbnail, Source={StaticResource TableColumns}}" />
                                                     <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="124" />
-                                                    <ColumnDefinition Width="230" />
-                                                    <ColumnDefinition Width="96" />
+                                                    <ColumnDefinition Width="{Binding Status, Source={StaticResource TableColumns}}" />
+                                                    <ColumnDefinition Width="{Binding Progress, Source={StaticResource TableColumns}}" />
+                                                    <ColumnDefinition Width="{Binding Format, Source={StaticResource TableColumns}}" />
                                                     <ColumnDefinition Width="Auto" MinWidth="124" />
                                                 </Grid.ColumnDefinitions>
 

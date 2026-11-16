@@ -77,6 +77,7 @@
                         </Border>
                     </StackPanel>
                     <TextBlock
+                        x:Name="QueueStatusText"
                         Margin="0,0,150,0"
                         HorizontalAlignment="Right"
                         VerticalAlignment="Center"
@@ -103,7 +104,7 @@
 
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="220" />
+                <ColumnDefinition x:Name="RailColumn" Width="220" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 

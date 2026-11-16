@@ -32,7 +32,10 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Bottom" Spacing="10">
                 <TextBlock Style="{StaticResource RlLabelTextStyle}" Foreground="{ThemeResource RlAccentTextBrush}" Text="// DEV" />
-                <TextBlock Style="{StaticResource RlDisplayTextStyle}" Text="SETTINGS" AutomationProperties.HeadingLevel="Level1" AutomationProperties.Name="Settings" />
+                <!-- Scales the heading down instead of clipping it when the window is narrow. -->
+                <Viewbox HorizontalAlignment="Left" Stretch="Uniform" StretchDirection="DownOnly">
+                    <TextBlock Style="{StaticResource RlDisplayTextStyle}" Text="SETTINGS" AutomationProperties.HeadingLevel="Level1" AutomationProperties.Name="Settings" />
+                </Viewbox>
                 <TextBlock Style="{StaticResource RlBodyTextStyle}" Text="Tune your local Ray's Loader workspace. Changes save automatically." />
             </StackPanel>
             <Border Grid.Column="1" MinWidth="220" Padding="14,10" VerticalAlignment="Bottom" Background="{ThemeResource RlBackgroundBrush}" BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="1">
