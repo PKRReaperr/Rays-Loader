@@ -224,8 +224,26 @@
                     <StackPanel x:Name="AdvancedSection" Spacing="12" Visibility="Collapsed">
                         <StackPanel Margin="0,0,0,4" Spacing="4">
                             <TextBlock Style="{StaticResource SettingsSectionHeadingStyle}" Text="Advanced" />
-                            <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Network, processing, and maintenance options." />
+                            <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="App updates, network, processing, and maintenance options." />
                         </StackPanel>
+                        <Border Style="{StaticResource SettingsCardStyle}">
+                            <StackPanel Spacing="16">
+                                <StackPanel Spacing="5">
+                                    <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="Ray's Loader DEV updates" />
+                                    <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="{Binding CurrentVersionText}" IsTextSelectionEnabled="True" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Button Command="{Binding CheckForUpdatesCommand}" Content="Check for updates" />
+                                    <Button Style="{StaticResource RlAccentButtonStyle}" IsEnabled="{Binding CanDownloadUpdate}" Click="DownloadUpdate_Click" Content="Download and install" />
+                                    <Button Command="{Binding CancelUpdateCommand}" Content="Cancel" Visibility="{Binding IsUpdateBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                </StackPanel>
+                                <ProgressBar Minimum="0" Maximum="100" Value="{Binding UpdateProgress}" Visibility="{Binding IsUpdateBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="{Binding UpdateStatus}" AutomationProperties.LiveSetting="Polite" />
+                                <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                <CheckBox Content="Check for a newer DEV build when Ray's Loader DEV starts" IsChecked="{Binding Settings.AutomaticallyCheckForUpdates, Mode=TwoWay}" IsEnabled="{Binding ApplicationUpdatesEnabled}" />
+                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="DEV builds are test builds published from the dev branch. yt-dlp updates are managed separately in Engine." />
+                            </StackPanel>
+                        </Border>
                         <Border Style="{StaticResource SettingsCardStyle}">
                             <StackPanel Spacing="16">
                                 <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="Network and processing" />
@@ -253,13 +271,6 @@
                                 <Button HorizontalAlignment="Left" Click="CleanReset_Click" Content="Reset DEV app data…" />
                             </StackPanel>
                         </Expander>
-                        <Border Style="{StaticResource SettingsCardStyle}">
-                            <StackPanel Spacing="6">
-                                <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="Ray's Loader DEV" />
-                                <TextBlock Text="{Binding CurrentVersionText}" />
-                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="This app is updated from local DEV builds. yt-dlp updates are managed separately in Engine." />
-                            </StackPanel>
-                        </Border>
                     </StackPanel>
                 </Grid>
         </ScrollViewer>

@@ -19,7 +19,7 @@ public sealed class DevelopmentSettingsViewModelTests
         Assert.False(viewModel.CanDownloadUpdate);
         Assert.False(viewModel.CheckForUpdatesCommand.CanExecute(null));
         Assert.False(viewModel.DownloadAndInstallCommand.CanExecute(null));
-        Assert.Contains("local development builds", viewModel.UpdateStatus);
+        Assert.Contains("local development build", viewModel.UpdateStatus);
 
         // Protect the command body too, including a stale availability binding.
         viewModel.HasAvailableUpdate = true;
@@ -32,6 +32,27 @@ public sealed class DevelopmentSettingsViewModelTests
         Assert.False(viewModel.InstallerLaunched);
         Assert.False(viewModel.IsUpdateBusy);
         Assert.False(viewModel.CanDownloadUpdate);
+    }
+
+    [Fact]
+    public async Task InstalledDevelopmentBuildCanCheckAndInstallItsOwnUpdates()
+    {
+        var updates = new RecordingUpdateService();
+        using var viewModel = new SettingsViewModel(
+            new StubSettingsService(), updates, new RecordingToolService(), developmentMode: true, applicationUpdates: true);
+
+        Assert.True(viewModel.IsDevelopmentMode);
+        Assert.True(viewModel.ApplicationUpdatesEnabled);
+        Assert.True(viewModel.CanDownloadUpdate);
+        Assert.Equal("Version 1.1.0 is available.", viewModel.UpdateStatus);
+
+        await viewModel.CheckForUpdatesCommand.ExecuteAsync(null);
+        await viewModel.DownloadAndInstallCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, updates.CheckCount);
+        Assert.Equal(1, updates.DownloadCount);
+        Assert.Equal(1, updates.LaunchCount);
+        Assert.True(viewModel.InstallerLaunched);
     }
 
     [Fact]

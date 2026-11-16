@@ -29,6 +29,10 @@ public sealed partial class MainWindow : Window
     private bool _startupFlowStarted;
     private bool _closeAfterSave;
     private bool _closeInProgress;
+#if RAYSLOADER_DEV
+    // Tells the DEV settings page which section the info bar's button should open.
+    private bool _infoBarOffersAppUpdate;
+#endif
     private double _minimumSizeScale;
 
     public MainWindow(
@@ -55,7 +59,7 @@ public sealed partial class MainWindow : Window
         if (AppIdentity.IsDevelopment)
         {
             DevelopmentBadge.Visibility = Visibility.Visible;
-            AppUpdatesMenuItem.Text = "Download engine updates";
+            if (!AppIdentity.ApplicationUpdatesEnabled) AppUpdatesMenuItem.Text = "Download engine updates";
         }
 
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", AppIdentity.IconFileName));
@@ -127,18 +131,27 @@ public sealed partial class MainWindow : Window
     private async void CheckForUpdates_Click(object sender, RoutedEventArgs e)
     {
         var page = ShowSettings();
-        if (AppIdentity.IsDevelopment)
+        if (!AppIdentity.ApplicationUpdatesEnabled)
         {
 #if RAYSLOADER_DEV
+            // A local DEV build has no app updates; the menu item opens the engine instead.
             page.ShowDownloadEngine();
 #endif
+            return;
         }
-        else await page.ViewModel.CheckForUpdatesCommand.ExecuteAsync(null);
+#if RAYSLOADER_DEV
+        page.ShowAppUpdates();
+#endif
+        await page.ViewModel.CheckForUpdatesCommand.ExecuteAsync(null);
     }
     private void OpenUpdates_Click(object sender, RoutedEventArgs e)
     {
         UpdateInfoBar.IsOpen = false;
-        ShowSettings();
+        var page = ShowSettings();
+#if RAYSLOADER_DEV
+        if (_infoBarOffersAppUpdate) page.ShowAppUpdates();
+        else page.ShowDownloadEngine();
+#endif
     }
     private void RetryAll_Click(object sender, RoutedEventArgs e) => ViewModel.RetryAllFailedCommand.Execute(null);
     private void StopAll_Click(object sender, RoutedEventArgs e) => ViewModel.StopAllCommand.Execute(null);
@@ -171,7 +184,7 @@ public sealed partial class MainWindow : Window
                 UpdateInfoBar.IsOpen = true;
             }
         }
-        if (AppIdentity.IsDevelopment || !_settingsService.Current.AutomaticallyCheckForUpdates) return;
+        if (!AppIdentity.ApplicationUpdatesEnabled || !_settingsService.Current.AutomaticallyCheckForUpdates) return;
         try
         {
             var update = await _updateService.CheckForUpdateAsync(_lifetimeCancellation.Token);
@@ -179,6 +192,9 @@ public sealed partial class MainWindow : Window
             UpdateInfoBar.Title = $"{AppIdentity.DisplayName} {update.Version} is available";
             UpdateInfoBar.Message = "Open Settings to download, verify, and install the update.";
             UpdateInfoBar.Severity = InfoBarSeverity.Informational;
+#if RAYSLOADER_DEV
+            _infoBarOffersAppUpdate = true;
+#endif
             UpdateInfoBar.IsOpen = true;
         }
         catch (OperationCanceledException) when (_lifetimeCancellation.IsCancellationRequested)
@@ -254,6 +270,7 @@ public sealed partial class MainWindow : Window
                 RootGrid.IsHitTestVisible = false;
             }
             _lifetimeCancellation.Cancel();
+            _updateService.CancelActiveOperations();
             if (ContentFrame.Content is SettingsView devSettingsPage)
             {
                 devSettingsPage.ViewModel.CancelActiveToolOperation();
@@ -393,6 +410,8 @@ public sealed partial class MainWindow : Window
 
     private static string VersionLabel()
     {
+        // An installed DEV build is identified by its build version, not the release it branched from.
+        if (AppIdentity.DevBuildVersion is { } devBuildVersion) return $"DEV {devBuildVersion}";
         var version = typeof(MainWindow).Assembly.GetName().Version;
         return version is null ? string.Empty : $"V{version.Major}.{version.Minor}.{version.Build}";
     }

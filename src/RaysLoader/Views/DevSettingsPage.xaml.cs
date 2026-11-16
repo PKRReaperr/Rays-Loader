@@ -41,9 +41,21 @@ public sealed partial class DevSettingsPage : Page
     public SettingsAutoSaveService AutoSave { get; }
     public IReadOnlyList<string> VideoQualities { get; } = ["best", "2160p", "1440p", "1080p", "720p", "480p", "360p"];
 
-    public void ShowDownloadEngine() => SettingsSections.SelectedItem = SettingsSections.MenuItems
+    public void ShowDownloadEngine() => ShowSection("engine");
+
+    /// <summary>Opens the section that holds the Ray's Loader DEV update controls.</summary>
+    public void ShowAppUpdates() => ShowSection("advanced");
+
+    private void ShowSection(string tag) => SettingsSections.SelectedItem = SettingsSections.MenuItems
         .OfType<NavigationViewItem>()
-        .First(item => item.Tag as string == "engine");
+        .First(item => item.Tag as string == tag);
+
+    private async void DownloadUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        await ViewModel.DownloadAndInstallCommand.ExecuteAsync(null);
+        // The installer replaces the running app, so close once it has started.
+        if (ViewModel.InstallerLaunched) App.MainWindow.Close();
+    }
 
     private void DevSettingsPage_Loaded(object sender, RoutedEventArgs e)
     {

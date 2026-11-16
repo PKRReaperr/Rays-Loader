@@ -1,5 +1,23 @@
 # Shared helpers for the publish scripts. Dot-source this file.
 
+# Returns the Inno Setup 6 compiler, from the given path or the usual install folders.
+function Find-InnoSetupCompiler {
+    param([string]$IsccPath)
+
+    if ([string]::IsNullOrWhiteSpace($IsccPath)) {
+        $candidates = @(
+            (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
+            (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe')
+        )
+        $IsccPath = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    }
+    if ([string]::IsNullOrWhiteSpace($IsccPath) -or -not (Test-Path -LiteralPath $IsccPath -PathType Leaf)) {
+        throw 'Inno Setup 6 compiler (ISCC.exe) was not found. Install Inno Setup or pass -IsccPath.'
+    }
+    return $IsccPath
+}
+
 # The .NET SDK's publish copy step fails (MSB3094) when the publish directory
 # contains an apostrophe, as a checkout under "Ray's Loader" does. Publish to a
 # fresh staging directory in the system temp folder, then move the output into

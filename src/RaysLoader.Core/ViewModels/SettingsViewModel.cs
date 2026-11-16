@@ -11,16 +11,17 @@ public sealed partial class SettingsViewModel(
     ISettingsService settingsService,
     IUpdateService updateService,
     IToolMaintenanceService toolMaintenanceService,
-    bool developmentMode = false) : ObservableObject, IDisposable
+    bool developmentMode = false,
+    bool? applicationUpdates = null) : ObservableObject, IDisposable
 {
     [ObservableProperty] private string statusMessage = string.Empty;
     [ObservableProperty] private bool isBusy;
-    [ObservableProperty] private string updateStatus = developmentMode
-        ? DevelopmentUpdateStatus
-        : CreateInitialUpdateStatus(updateService);
+    [ObservableProperty] private string updateStatus = (applicationUpdates ?? !developmentMode)
+        ? CreateInitialUpdateStatus(updateService)
+        : LocalBuildUpdateStatus;
     [ObservableProperty] private double updateProgress;
     [ObservableProperty] private bool isUpdateBusy;
-    [ObservableProperty] private bool hasAvailableUpdate = !developmentMode && updateService.AvailableUpdate is not null;
+    [ObservableProperty] private bool hasAvailableUpdate = (applicationUpdates ?? !developmentMode) && updateService.AvailableUpdate is not null;
     [ObservableProperty] private AuthenticationMethodOption selectedAuthenticationMethod = AuthenticationOptions.FindMethod(settingsService.Current.AuthenticationMode);
     [ObservableProperty] private BrowserCookieOption selectedBrowser = AuthenticationOptions.FindBrowser(settingsService.Current.BrowserCookies);
     [ObservableProperty] private string ytDlpVersionText = FormatYtDlpVersion(toolMaintenanceService.LastSnapshot);
@@ -39,11 +40,16 @@ public sealed partial class SettingsViewModel(
     private bool isToolDetailsBusy;
     private CancellationTokenSource? updateCancellation;
     private CancellationTokenSource? toolCancellation;
-    private const string DevelopmentUpdateStatus = "Ray's Loader DEV is updated through local development builds. Application installers are disabled in DEV.";
+    private const string LocalBuildUpdateStatus = "This copy of Ray's Loader DEV is a local development build, so in-app updates are off. Copies installed with the DEV installer update themselves.";
 
     public string CurrentVersionText => $"Current version: {updateService.CurrentVersion}";
     public bool IsDevelopmentMode => developmentMode;
-    public bool ApplicationUpdatesEnabled => !developmentMode;
+    /// <summary>
+    /// The public app always updates itself. DEV does so only when it was installed
+    /// from a DEV installer, which carries the build version updates are compared with.
+    /// </summary>
+    public bool ApplicationUpdatesEnabled => applicationUpdates ?? !developmentMode;
+    public string ProductName => developmentMode ? "Ray's Loader DEV" : "Ray's Loader";
     public bool CanDownloadUpdate => ApplicationUpdatesEnabled && HasAvailableUpdate && !IsUpdateBusy;
     public string ToolUpdateActionText => IsYtDlpUpdateBusy ? "Checking and updating…" : "Check and update yt-dlp";
     public string ToolDetailsActionText => IsToolDetailsBusy ? "Refreshing…" : "Refresh tool details";
@@ -167,7 +173,7 @@ public sealed partial class SettingsViewModel(
             var update = await updateService.CheckForUpdateAsync(cancellation.Token);
             HasAvailableUpdate = update is not null;
             UpdateStatus = update is null
-                ? "Ray's Loader is up to date."
+                ? $"{ProductName} is up to date."
                 : $"Version {update.Version} is available.";
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)

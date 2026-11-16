@@ -1,22 +1,48 @@
-#define MyAppName "Ray's Loader"
-#define MyAppVersion "1.4.1"
+; Compiled two ways. By default it builds the public Ray's Loader installer.
+; scripts\build-dev-installer.ps1 passes /DDevBuild and /DMyAppVersion=<build version>
+; to build the Ray's Loader DEV installer, which installs side by side with the
+; public app under its own identity, folder, and app data.
+#ifdef DevBuild
+  #ifndef MyAppVersion
+    #error A DEV installer needs /DMyAppVersion=<build version>.
+  #endif
+  #define MyAppName "Ray's Loader DEV"
+  #define MyDataDirName "RaysLoaderDev"
+#else
+  #define MyAppName "Ray's Loader"
+  #define MyAppVersion "1.4.1"
+  #define MyDataDirName "RaysLoader"
+#endif
 #define MyAppPublisher "Rayware Inc."
 #define MyAppExeName "RaysLoader.exe"
 
 [Setup]
+#ifdef DevBuild
+AppId={{4B8C2F5A-9140-4731-8B53-972033A8454E}
+#else
 AppId={{6F7C01E3-94DE-4E20-AF46-990D181828C4}
+#endif
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppVerName={#MyAppName} {#MyAppVersion}
+#ifdef DevBuild
+DefaultDirName={autopf}\RaysLoaderDev
+#else
 DefaultDirName={autopf}\RaysLoader
+#endif
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\artifacts
+#ifdef DevBuild
+OutputBaseFilename=RaysLoaderDev-Setup-{#MyAppVersion}
+SetupIconFile=..\src\RaysLoader\Assets\RaysLoader.Dev.ico
+#else
 OutputBaseFilename=RaysLoader-Setup-{#MyAppVersion}
 SetupIconFile=..\src\RaysLoader\Assets\RaysLoader.ico
+#endif
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2
 SolidCompression=yes
@@ -37,7 +63,11 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
+#ifdef DevBuild
+Source: "..\artifacts\dev\win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#else
 Source: "..\artifacts\publish\win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
@@ -95,7 +125,7 @@ begin
   if UninstallSilent then
     Exit;
 
-  ManagedDirectory := ExpandConstant('{localappdata}\RaysLoader');
+  ManagedDirectory := ExpandConstant('{localappdata}\{#MyDataDirName}');
   RemoveManagedAppData := SuppressibleMsgBox(
     'Also remove Ray''s Loader settings, managed tools, updater files, and logs?' + #13#10 + #13#10 +
     'Folder: ' + ManagedDirectory + #13#10 + #13#10 +
@@ -105,6 +135,8 @@ begin
   if not RemoveManagedAppData then
     Exit;
 
+#ifndef DevBuild
+  { DEV never used the legacy YtDlpGui folders, so only the public app offers them. }
   LegacyLocalDirectory := ExpandConstant('{localappdata}\YtDlpGui');
   LegacyRoamingDirectory := ExpandConstant('{userappdata}\YtDlpGui');
   if DirExists(LegacyLocalDirectory) or DirExists(LegacyRoamingDirectory) then
@@ -112,6 +144,7 @@ begin
       'Legacy YtDlpGui app data was found. Remove it too?' + #13#10 + #13#10 +
       LegacyLocalDirectory + #13#10 + LegacyRoamingDirectory,
       mbConfirmation, MB_YESNO, IDNO) = IDYES;
+#endif
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -121,9 +154,9 @@ begin
 
   if RemoveManagedAppData then
     DeleteOwnedDirectory(
-      ExpandConstant('{localappdata}\RaysLoader'),
+      ExpandConstant('{localappdata}\{#MyDataDirName}'),
       ExpandConstant('{localappdata}'),
-      'RaysLoader');
+      '{#MyDataDirName}');
 
   if RemoveLegacyAppData then begin
     DeleteOwnedDirectory(

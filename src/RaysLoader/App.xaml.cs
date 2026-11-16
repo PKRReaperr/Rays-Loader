@@ -46,16 +46,19 @@ public partial class App : Application
             services.AddSingleton<IYtDlpService, YtDlpService>();
             services.AddSingleton<IDownloadExecutor>(provider => provider.GetRequiredService<IYtDlpService>());
             services.AddSingleton<ISupportedSitesService, SupportedSitesService>();
-            services.AddSingleton<IUpdateService>(new GitHubUpdateService(
-                new HttpClient(),
-                Path.Combine(settings.SettingsDirectory, "updates")));
+            // An installed DEV build updates from the DEV channel and compares build versions.
+            var updatesDirectory = Path.Combine(settings.SettingsDirectory, "updates");
+            services.AddSingleton<IUpdateService>(AppIdentity.DevBuildVersion is { } devBuildVersion
+                ? new GitHubUpdateService(new HttpClient(), updatesDirectory, devBuildVersion, channel: UpdateChannel.Development)
+                : new GitHubUpdateService(new HttpClient(), updatesDirectory));
             services.AddSingleton<IAppDataCleanupService, AppDataCleanupService>();
             services.AddSingleton<IDownloadQueueService, DownloadQueueService>();
             services.AddSingleton<MainViewModel>();
             services.AddTransient<AddDownloadViewModel>();
             services.AddTransient(provider => new SettingsViewModel(
                 settings, provider.GetRequiredService<IUpdateService>(),
-                provider.GetRequiredService<IToolMaintenanceService>(), developmentMode: AppIdentity.IsDevelopment));
+                provider.GetRequiredService<IToolMaintenanceService>(), developmentMode: AppIdentity.IsDevelopment,
+                applicationUpdates: AppIdentity.ApplicationUpdatesEnabled));
             if (AppIdentity.IsDevelopment)
                 services.AddSingleton(new SettingsAutoSaveService(settings));
             services.AddTransient<SupportedSitesViewModel>();

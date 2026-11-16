@@ -31,7 +31,7 @@ dotnet test tests\RaysLoader.Tests\RaysLoader.Tests.csproj -c Release -p:Platfor
 
 DEV builds use `%LOCALAPPDATA%\RaysLoaderDev` for settings, managed tools, updater files, and crash logs. They do not import live or legacy settings. The existing **Ray's Loader DEV** shortcut continues to target `artifacts\dev\win-x64\RaysLoader.exe`. Close DEV before republishing it.
 
-The DEV settings preview saves changes automatically, previews appearance immediately, and groups settings into categories. **Check and update yt-dlp** checks the selected channel and installs only when needed; **Refresh tool details** reads installed versions. Custom yt-dlp paths remain externally managed. DEV cannot install public Ray's Loader updates; update it with the DEV publish script.
+The DEV settings preview saves changes automatically, previews appearance immediately, and groups settings into categories. **Check and update yt-dlp** checks the selected channel and installs only when needed; **Refresh tool details** reads installed versions. Custom yt-dlp paths remain externally managed. DEV never installs public Ray's Loader updates. A local DEV build is updated with the DEV publish script; a copy installed with the DEV installer updates itself (see **Build DEV installer**).
 
 `-ToolsDirectory` is optional and copies existing tools into the DEV output without changing the source. The public release settings page remains available only in `PublicRelease=true` builds. DEV UI work does not require an installer or a public release publish.
 
@@ -58,6 +58,18 @@ Install Inno Setup 6, then run:
 ```
 
 Override the compiler location with `-IsccPath` if needed. Output: `artifacts\RaysLoader-Setup-1.4.1.exe`.
+
+## Build DEV installer
+
+The DEV installer puts **Ray's Loader DEV** on another device for testing. It installs side by side with the public app, with its own install folder (`Program Files\RaysLoaderDev`), shortcuts, and app data.
+
+```powershell
+.\scripts\build-dev-installer.ps1 -ToolsDirectory 'C:\path\to\verified-tools'
+```
+
+Output: `artifacts\RaysLoaderDev-Setup-<build version>.exe`. The build version defaults to the current UTC time as `<year>.<month and day>.<hour and minute>`, for example `2026.1116.1830`, so a later build always compares higher. It is stamped into the app and is independent of the release version in `Directory.Build.props`.
+
+An installed DEV build checks the `dev-latest` pre-release of the public repository and offers a newer DEV installer through the same download, SHA-256, and signature checks as the public updater. That release holds exactly one `RaysLoaderDev-Setup-<build version>.exe`. The public app only reads the latest full release, so it never sees DEV builds. The script builds the installer only; uploading it to the release is a separate, manual step.
 
 ## Build portable ZIP
 

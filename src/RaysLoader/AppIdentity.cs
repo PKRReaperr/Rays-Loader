@@ -1,15 +1,27 @@
+using System.Reflection;
+using RaysLoader.Services;
+
 namespace RaysLoader;
 
 internal static class AppIdentity
 {
 #if RAYSLOADER_DEV
     public static bool IsDevelopment => true;
+
+    /// <summary>
+    /// The build version a DEV installer carries, stamped by scripts\build-dev-installer.ps1.
+    /// Null for a local build, which has no version to compare an update with.
+    /// </summary>
+    public static ReleaseVersion? DevBuildVersion { get; } = ReadDevBuildVersion();
+    public static bool ApplicationUpdatesEnabled => DevBuildVersion is not null;
     public const string DataDirectoryName = "RaysLoaderDev";
     public const string DisplayName = "Ray's Loader DEV";
     public const string LogoAssetPath = "Assets/RaysLoader.Dev.png";
     public const string IconFileName = "RaysLoader.Dev.ico";
 #else
     public static bool IsDevelopment => false;
+    public static ReleaseVersion? DevBuildVersion => null;
+    public static bool ApplicationUpdatesEnabled => true;
     public const string DataDirectoryName = "RaysLoader";
     public const string DisplayName = "Ray's Loader";
     public const string LogoAssetPath = "Assets/RaysLoader.png";
@@ -19,4 +31,13 @@ internal static class AppIdentity
     public static string LogoUri => $"ms-appx:///{LogoAssetPath}";
     public static string DataDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataDirectoryName);
+
+#if RAYSLOADER_DEV
+    private static ReleaseVersion? ReadDevBuildVersion()
+    {
+        var value = typeof(AppIdentity).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(attribute => attribute.Key.Equals("DevBuildVersion", StringComparison.Ordinal))?.Value;
+        return ReleaseVersion.TryParseTag(value, out var version) ? version : null;
+    }
+#endif
 }

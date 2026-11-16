@@ -1,7 +1,10 @@
 [CmdletBinding()]
 param(
     [string]$Configuration = 'Debug',
-    [string]$ToolsDirectory
+    [string]$ToolsDirectory,
+    # Stamps the build version that in-app DEV updates compare against.
+    # build-dev-installer.ps1 passes it; local builds leave it out and do not self-update.
+    [string]$BuildVersion
 )
 
 $ErrorActionPreference = 'Stop'
@@ -18,6 +21,10 @@ if (Get-Process RaysLoader -ErrorAction SilentlyContinue | Where-Object { $_.Pat
     throw 'Close Ray''s Loader DEV before publishing. The live application can remain open.'
 }
 
+if ($BuildVersion -and $BuildVersion -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+    throw "The DEV build version '$BuildVersion' must be three numbers without leading zeros, such as 2026.1116.1830."
+}
+
 if ($ToolsDirectory) {
     $ToolsDirectory = (Resolve-Path -LiteralPath $ToolsDirectory).Path
     if ($ToolsDirectory.StartsWith($publishDirectory, [StringComparison]::OrdinalIgnoreCase)) {
@@ -30,10 +37,12 @@ if (Test-Path -LiteralPath $publishDirectory) {
 }
 
 . (Join-Path $PSScriptRoot 'publish-common.ps1')
+$publishArguments = @(
+    '-c', $Configuration, '-p:Platform=x64', '--self-contained', 'true',
+    '-p:PublicRelease=false', '-p:PublishSingleFile=false')
+if ($BuildVersion) { $publishArguments += "-p:DevBuildVersion=$BuildVersion" }
 Invoke-StagedPublish -ProjectPath (Join-Path $repoRoot 'src\RaysLoader\RaysLoader.csproj') `
-    -Destination $publishDirectory -PublishArguments @(
-        '-c', $Configuration, '-p:Platform=x64', '--self-contained', 'true',
-        '-p:PublicRelease=false', '-p:PublishSingleFile=false')
+    -Destination $publishDirectory -PublishArguments $publishArguments
 
 if ($ToolsDirectory) {
     $toolDestination = Join-Path $publishDirectory 'tools'
