@@ -39,7 +39,7 @@ public sealed class DevelopmentSettingsViewModelTests
     {
         var updates = new RecordingUpdateService();
         using var viewModel = new SettingsViewModel(
-            new StubSettingsService(), updates, new RecordingToolService(), developmentMode: true, applicationUpdates: true);
+            new StubSettingsService(), updates, new RecordingToolService(), TestUpdateInstall.Create(updates), developmentMode: true, applicationUpdates: true);
 
         Assert.True(viewModel.IsDevelopmentMode);
         Assert.True(viewModel.ApplicationUpdatesEnabled);
@@ -58,7 +58,8 @@ public sealed class DevelopmentSettingsViewModelTests
     [Fact]
     public void DefaultModeRetainsApplicationUpdater()
     {
-        using var viewModel = new SettingsViewModel(new StubSettingsService(), new RecordingUpdateService(), new RecordingToolService());
+        var updates = new RecordingUpdateService();
+        using var viewModel = new SettingsViewModel(new StubSettingsService(), updates, new RecordingToolService(), TestUpdateInstall.Create(updates));
 
         Assert.False(viewModel.IsDevelopmentMode);
         Assert.True(viewModel.ApplicationUpdatesEnabled);
@@ -175,8 +176,11 @@ public sealed class DevelopmentSettingsViewModelTests
         Assert.False(viewModel.Settings.HasCompletedOnboarding);
     }
 
-    private static SettingsViewModel CreateViewModel(IToolMaintenanceService? tools = null, IUpdateService? updates = null) =>
-        new(new StubSettingsService(), updates ?? new RecordingUpdateService(), tools ?? new RecordingToolService(), developmentMode: true);
+    private static SettingsViewModel CreateViewModel(IToolMaintenanceService? tools = null, IUpdateService? updates = null)
+    {
+        updates ??= new RecordingUpdateService();
+        return new(new StubSettingsService(), updates, tools ?? new RecordingToolService(), TestUpdateInstall.Create(updates), developmentMode: true);
+    }
 
     private sealed class StubSettingsService : ISettingsService
     {

@@ -1,4 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.ApplicationModel.DataTransfer;
@@ -12,16 +11,14 @@ namespace RaysLoader.Views;
 public sealed partial class DownloadsPage : Page
 {
     private readonly IDownloadQueueService _queue;
-    private readonly ISettingsService _settings;
     private XamlRoot? _observedXamlRoot;
     private bool? _compact;
 
-    public DownloadsPage(MainViewModel viewModel, IDownloadQueueService queue, ISettingsService settings)
+    public DownloadsPage(MainViewModel viewModel, IDownloadQueueService queue)
     {
         InitializeComponent();
         ViewModel = viewModel;
         _queue = queue;
-        _settings = settings;
         DataContext = viewModel;
         viewModel.AddDownloadRequested += AddDownloadRequested;
         viewModel.LogRequested += LogRequested;
@@ -33,9 +30,10 @@ public sealed partial class DownloadsPage : Page
 
     public async Task ShowAddDialogAsync(string? initialUrl = null)
     {
-        var dialogViewModel = App.Services.GetRequiredService<AddDownloadViewModel>();
-        if (!string.IsNullOrWhiteSpace(initialUrl)) dialogViewModel.Urls = initialUrl;
-        var dialog = new AddDownloadDialog(dialogViewModel, _queue) { XamlRoot = XamlRoot };
+        // Closing the dialog, or failing to open it, also ends its analysis.
+        using var viewModel = OwnedService<AddDownloadViewModel>.Create(App.Services);
+        if (!string.IsNullOrWhiteSpace(initialUrl)) viewModel.Value.Urls = initialUrl;
+        var dialog = new AddDownloadDialog(viewModel.Value, _queue) { XamlRoot = XamlRoot };
         await dialog.ShowThemedAsync();
     }
 
@@ -77,25 +75,6 @@ public sealed partial class DownloadsPage : Page
         Counters.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         ((DownloadTableColumns)Resources["TableColumns"]).Apply(compact);
         FitTableToViewport();
-    }
-
-    private async void StopAll_Click(object sender, RoutedEventArgs e)
-    {
-        if (_settings.Current.ConfirmBeforeStoppingAll)
-        {
-            var confirmation = new ContentDialog
-            {
-                XamlRoot = XamlRoot,
-                Title = "Stop all downloads?",
-                Content = "Active downloads will be cancelled and queued downloads will not start.",
-                PrimaryButtonText = "Stop all",
-                CloseButtonText = "Keep downloading",
-                DefaultButton = ContentDialogButton.Close,
-            };
-            if (await confirmation.ShowThemedAsync() != ContentDialogResult.Primary) return;
-        }
-
-        ViewModel.StopAllCommand.Execute(null);
     }
 
     private void Root_DragOver(object sender, DragEventArgs e)

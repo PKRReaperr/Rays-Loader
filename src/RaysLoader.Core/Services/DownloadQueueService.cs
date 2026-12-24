@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Threading.Channels;
@@ -10,15 +9,78 @@ namespace RaysLoader.Services;
 public interface IDownloadExecutor
 {
     Task ExecuteAsync(DownloadTask task, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Runs a download for the queue. Changes to the task go through <paramref name="updates"/>,
+    /// which drops them once a retry has replaced this run.
+    /// </summary>
+    Task ExecuteAsync(DownloadTask task, IUiDispatcher updates, CancellationToken cancellationToken) => ExecuteAsync(task, cancellationToken);
+
+    /// <summary>Called when a download leaves the queue, so files kept only for a retry can be deleted.</summary>
+    Task DiscardAsync(DownloadTask task) => Task.CompletedTask;
+
+    /// <summary>
+    /// Deletes everything that is kept for a retry, when the app is about to close. The files
+    /// of a run that has not ended must be left alone; <see cref="DiscardAsync"/> is called
+    /// for it when it ends. Returns the folders that are left.
+    /// </summary>
+    Task<IReadOnlyList<string>> DiscardAllAsync() => Task.FromResult<IReadOnlyList<string>>([]);
 }
 
 public interface IDownloadQueueService
 {
     ReadOnlyObservableCollection<DownloadTask> Downloads { get; }
+
+    /// <summary>
+    /// Downloads that are waiting, running, or paused, plus any whose process is still
+    /// closing after it was stopped or removed. A download that has ended is not counted,
+    /// even when the UI thread has yet to show how it ended.
+    /// </summary>
+    int UnfinishedCount { get; }
+
+    /// <summary>Downloads that are running or whose process is still closing.</summary>
+    int ActiveCount { get; }
+
+    /// <summary>
+    /// Completes the next time a download is added, removed, or changes state. Read it
+    /// before checking the queue, then await it, so that no change is missed.
+    /// </summary>
+    Task NextActivity { get; }
+
     DownloadTask Enqueue(DownloadRequest request, string? title = null, bool startImmediately = true);
     void StartQueued();
     void Stop(DownloadTask task);
     void StopAll();
+
+    /// <summary>Stops every download and waits until their processes have ended.</summary>
+    Task StopAllAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Stops the queue from accepting work so an app update can start. Returns false,
+    /// and changes nothing, while any download is unfinished.
+    /// </summary>
+    bool TryHoldForInstall();
+
+    /// <summary>Accepts downloads again after <see cref="TryHoldForInstall"/>.</summary>
+    void ReleaseHold();
+
+    /// <summary>
+    /// Deletes files that are kept only so that a stopped or failed download can continue.
+    /// Those downloads can still be retried, but start from the beginning. Needs a hold from
+    /// <see cref="TryHoldForInstall"/>, which guarantees that nothing is using the files.
+    /// Returns the folders that could not be deleted.
+    /// </summary>
+    Task<IReadOnlyList<string>> DiscardRetryFilesAsync();
+
+    /// <summary>
+    /// Closes the queue for good: accepts nothing more, stops every download, waits until
+    /// their processes have ended, and deletes the files kept for a retry. It gives up on a
+    /// process that does not end in time and leaves its files alone; they are deleted when it
+    /// ends after all. Calling it again returns the same shutdown. Returns the folders that
+    /// are left.
+    /// </summary>
+    Task<IReadOnlyList<string>> ShutDownAsync();
+
     void Retry(DownloadTask task);
     void RetryAllFailed();
     void Remove(DownloadTask task);
@@ -26,13 +88,20 @@ public interface IDownloadQueueService
     void ClearFailed();
 }
 
+/// <summary>
+/// Schedules downloads. What may run is decided only by <see cref="Entry"/>, which this
+/// class owns. <see cref="DownloadTask.State"/> is what the user sees: it is updated
+/// through the UI thread, so it can be older than what the queue has already done.
+/// </summary>
 public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposable
 {
     private readonly ObservableCollection<DownloadTask> _downloads = [];
-    private readonly Channel<DownloadTask> _pending = Channel.CreateUnbounded<DownloadTask>(new UnboundedChannelOptions { SingleReader = true });
-    private readonly ConcurrentDictionary<Guid, CancellationTokenSource> _active = new();
-    private readonly ConcurrentDictionary<Guid, byte> _scheduled = new();
-    private readonly ConcurrentDictionary<Guid, byte> _known = new();
+    private readonly Channel<Entry> _pending = Channel.CreateUnbounded<Entry>(new UnboundedChannelOptions { SingleReader = true });
+    // Guards the entries, every field of an entry, _held, and _shutdown.
+    private readonly object _sync = new();
+    private readonly Dictionary<Guid, Entry> _entries = [];
+    // Includes the runs of removed downloads until their processes have ended.
+    private readonly HashSet<Run> _running = [];
     private readonly ConcurrencyGate _slots;
     private readonly IDownloadExecutor _executor;
     private readonly IUiDispatcher _dispatcher;
@@ -41,6 +110,9 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Task _dispatcherTask;
     private AppSettings _observedSettings;
+    private TaskCompletionSource _activity = NewSignal();
+    private bool _held;
+    private Task<IReadOnlyList<string>>? _shutdown;
 
     public DownloadQueueService(IDownloadExecutor executor, ISettingsService settingsService, IUiDispatcher dispatcher)
     {
@@ -60,72 +132,109 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
     public ReadOnlyObservableCollection<DownloadTask> Downloads { get; }
     internal int ConcurrencyLimit => _slots.Limit;
 
+    /// <summary>How long closing waits for a process that does not end. Windows ends it together with the app.</summary>
+    internal TimeSpan ShutdownTimeout { get; init; } = TimeSpan.FromSeconds(10);
+    public int UnfinishedCount { get { lock (_sync) return CountUnfinished(); } }
+    public int ActiveCount { get { lock (_sync) return _running.Count; } }
+    public Task NextActivity => Volatile.Read(ref _activity).Task;
+
     public DownloadTask Enqueue(DownloadRequest request, string? title = null, bool startImmediately = true)
     {
         var task = new DownloadTask(request, title);
-        _known[task.Id] = 0;
+        var entry = new Entry(task);
+        lock (_sync)
+        {
+            if (_shutdown is not null) throw new InvalidOperationException("Ray's Loader is closing.");
+            if (_held) throw new InvalidOperationException("Ray's Loader is about to install an update. Add this download again after it restarts.");
+            _entries[task.Id] = entry;
+        }
+        task.PropertyChanged += OnTaskPropertyChanged;
         _downloads.Add(task);
-        if (startImmediately) Schedule(task);
+        SignalActivity();
+        if (startImmediately) lock (_sync) Authorize(entry);
         return task;
     }
 
     public void StartQueued()
     {
-        foreach (var task in _downloads.Where(item => item.State is DownloadState.Queued).ToArray())
+        lock (_sync)
         {
-            Schedule(task);
+            if (!AcceptsWork) return;
+            // In the order of the list, which is the order the user sees.
+            foreach (var task in _downloads)
+            {
+                if (task.State is DownloadState.Queued && _entries.TryGetValue(task.Id, out var entry) && entry.Intent is Intent.Wait) Authorize(entry);
+            }
         }
     }
 
     public void Stop(DownloadTask task)
     {
-        if (_active.TryGetValue(task.Id, out var cancellation))
+        Run? run;
+        lock (_sync)
         {
-            TryCancel(cancellation);
-            return;
+            if (!_entries.TryGetValue(task.Id, out var entry)) return;
+            run = Withdraw(entry);
         }
+        run?.Cancel();
+    }
 
-        if (task.State is DownloadState.Queued)
+    public void StopAll() => StopEverything();
+
+    public async Task StopAllAsync(CancellationToken cancellationToken = default)
+    {
+        // A download that is only waiting has no process, and Withdraw keeps it from starting.
+        await Task.WhenAll(StopEverything().Select(run => run.Ended)).WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public bool TryHoldForInstall()
+    {
+        lock (_sync)
         {
-            task.State = DownloadState.Cancelled;
-            task.StatusText = "Cancelled";
-            // The dispatcher may have claimed a slot for this task between the
-            // check above and the state change; cancel that start as well.
-            if (_active.TryGetValue(task.Id, out cancellation)) TryCancel(cancellation);
+            if (!AcceptsWork || CountUnfinished() > 0) return false;
+            _held = true;
+            return true;
         }
     }
 
-    public void StopAll()
+    public void ReleaseHold()
     {
-        // Mark queued tasks first: cancelling an active task frees its slot, and the
-        // dispatcher may hand that slot to a waiting task the moment it is released.
-        foreach (var task in _downloads.Where(item => item.State is DownloadState.Queued))
-        {
-            task.State = DownloadState.Cancelled;
-            task.StatusText = "Cancelled";
-        }
+        lock (_sync) _held = false;
+    }
 
-        foreach (var cancellation in _active.Values)
+    public Task<IReadOnlyList<string>> DiscardRetryFilesAsync()
+    {
+        lock (_sync)
         {
-            TryCancel(cancellation);
+            if (!_held) throw new InvalidOperationException("Files kept for a retry can only be deleted while the queue is held.");
         }
+        return _executor.DiscardAllAsync();
+    }
+
+    public Task<IReadOnlyList<string>> ShutDownAsync()
+    {
+        // Ending process trees takes a moment, so it does not happen on the caller's UI thread.
+        lock (_sync) return _shutdown ??= Task.Run(ShutDownCoreAsync);
     }
 
     public void Retry(DownloadTask task)
     {
-        if (task.State is not (DownloadState.Failed or DownloadState.Cancelled))
+        lock (_sync)
         {
-            return;
-        }
+            if (!AcceptsWork || task.State is not (DownloadState.Failed or DownloadState.Cancelled) || !_entries.TryGetValue(task.Id, out var entry)) return;
 
-        task.ErrorMessage = string.Empty;
-        task.ProgressPercent = 0;
-        task.DownloadSpeed = string.Empty;
-        task.Eta = string.Empty;
-        task.CurrentOperation = string.Empty;
-        task.State = DownloadState.Queued;
-        task.StatusText = "Queued";
-        Schedule(task);
+            // The earlier run can still be closing, or have updates on their way to the UI thread.
+            entry.Latest?.Supersede();
+            task.ErrorMessage = string.Empty;
+            task.ProgressPercent = 0;
+            task.DownloadSpeed = string.Empty;
+            task.Eta = string.Empty;
+            task.CurrentOperation = string.Empty;
+            task.StatusText = "Queued";
+            task.State = DownloadState.Queued;
+            // Last, because the new run can start at once and report its own progress.
+            Authorize(entry);
+        }
     }
 
     public void RetryAllFailed()
@@ -136,23 +245,13 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
         }
     }
 
-    public void Remove(DownloadTask task)
-    {
-        if (task.CanStop)
-        {
-            Stop(task);
-        }
-
-        _known.TryRemove(task.Id, out _);
-        _downloads.Remove(task);
-    }
+    public void Remove(DownloadTask task) => Forget(task);
 
     public void ClearCompleted()
     {
         foreach (var task in _downloads.Where(item => item.State is DownloadState.Completed or DownloadState.Cancelled).ToArray())
         {
-            _known.TryRemove(task.Id, out _);
-            _downloads.Remove(task);
+            Forget(task);
         }
     }
 
@@ -160,8 +259,7 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
     {
         foreach (var task in _downloads.Where(item => item.State is DownloadState.Failed).ToArray())
         {
-            _known.TryRemove(task.Id, out _);
-            _downloads.Remove(task);
+            Forget(task);
         }
     }
 
@@ -169,114 +267,223 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
     {
         lock (_settingsSync) _observedSettings.PropertyChanged -= OnSettingsPropertyChanged;
         if (_settingsService is ISettingsChangeNotifier notifier) notifier.CurrentChanged -= OnSettingsReplaced;
-        _lifetime.Cancel();
-        foreach (var cancellation in _active.Values)
-        {
-            TryCancel(cancellation);
-        }
+        await ShutDownAsync().ConfigureAwait(false);
+    }
 
+    private async Task<IReadOnlyList<string>> ShutDownCoreAsync()
+    {
+        // Nothing can start from here on, because ShutDownAsync closed the queue.
+        Task[] runs;
+        lock (_sync) runs = _running.Select(run => run.Ended).ToArray();
         try
         {
-            await _dispatcherTask.ConfigureAwait(false);
+            // One limit for everything: a download can also block the thread that cancels it,
+            // or the dispatcher that started it. Cancelling this cancels every run, because
+            // their tokens are linked to it. What the user sees is left alone here: it
+            // belongs to the UI thread, and the window is closing.
+            await Task.WhenAll([_lifetime.CancelAsync(), IgnoreCancellationAsync(_dispatcherTask), .. runs]).WaitAsync(ShutdownTimeout).ConfigureAwait(false);
+            _lifetime.Dispose();
+        }
+        catch (TimeoutException)
+        {
+            // Some run has not ended, so its files are not touched. RunAsync discards them
+            // when it does. The rest is deleted now.
+        }
+        return await _executor.DiscardAllAsync().ConfigureAwait(false);
+    }
+
+    private static async Task IgnoreCancellationAsync(Task task)
+    {
+        try
+        {
+            await task.ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
         }
-
-        _lifetime.Dispose();
     }
 
-    private void Schedule(DownloadTask task)
+    /// <summary>Takes a download out of the queue, stopping it first when it is running.</summary>
+    private void Forget(DownloadTask task)
     {
-        if (!_scheduled.TryAdd(task.Id, 0))
+        Run? run = null;
+        var active = false;
+        lock (_sync)
         {
-            return;
+            if (_entries.TryGetValue(task.Id, out var entry))
+            {
+                run = Withdraw(entry);
+                active = entry.Active is not null;
+                _entries.Remove(task.Id);
+            }
         }
-
-        if (!_pending.Writer.TryWrite(task))
-        {
-            _scheduled.TryRemove(task.Id, out _);
-            throw new InvalidOperationException("The download queue is not accepting new tasks.");
-        }
+        run?.Cancel();
+        task.PropertyChanged -= OnTaskPropertyChanged;
+        _downloads.Remove(task);
+        // A download that is still closing is discarded by RunAsync when it ends.
+        if (!active) _ = _executor.DiscardAsync(task);
+        SignalActivity();
     }
 
-    private static void TryCancel(CancellationTokenSource cancellation)
+    private Run[] StopEverything()
     {
-        try
+        Run[] runs;
+        lock (_sync)
         {
-            cancellation.Cancel();
+            // Withdraw everything before cancelling anything: cancelling a run frees its
+            // slot, and the dispatcher may hand it to a waiting download at once.
+            foreach (var entry in _entries.Values.ToArray()) Withdraw(entry);
+            runs = _running.ToArray();
         }
-        catch (ObjectDisposedException)
-        {
-            // A task can complete and dispose its linked token while shutdown
-            // is enumerating the active-operation snapshot.
-        }
+        foreach (var run in runs) run.Cancel();
+        return runs;
     }
+
+    /// <summary>
+    /// Takes back the permission to start and returns the run to cancel, if there is one.
+    /// A run shows how it ended itself. A download without one is shown as cancelled here.
+    /// </summary>
+    private static Run? Withdraw(Entry entry)
+    {
+        entry.Intent = Intent.None;
+        if (entry.Task.State is DownloadState.Queued && entry.Active is not { IsSuperseded: false })
+        {
+            entry.Task.StatusText = "Cancelled";
+            entry.Task.State = DownloadState.Cancelled;
+        }
+        return entry.Active;
+    }
+
+    /// <summary>
+    /// Allows one run. Only a new download that starts at once, Start, and Retry do this.
+    /// While an earlier run is still closing, <see cref="Release"/> schedules it afterwards.
+    /// </summary>
+    private void Authorize(Entry entry)
+    {
+        entry.Intent = Intent.Start;
+        if (entry.IsScheduled) return;
+        if (!_pending.Writer.TryWrite(entry)) throw new InvalidOperationException("The download queue is not accepting new tasks.");
+        entry.IsScheduled = true;
+    }
+
+    /// <summary>The dispatcher is finished with this entry. It is scheduled again only if a start was authorized meanwhile.</summary>
+    private void Release(Entry entry)
+    {
+        entry.IsScheduled = false;
+        if (entry.Intent is Intent.Start && _shutdown is null) Authorize(entry);
+    }
+
+    private bool AcceptsWork => !_held && _shutdown is null;
+
+    private int CountUnfinished()
+    {
+        var closing = _running.Count(run => !_entries.ContainsKey(run.Task.Id));
+        return closing + _entries.Values.Count(entry => entry.Active is not null || entry.Intent is Intent.Start ||
+            (entry.Intent is Intent.Wait && entry.Task.State is not (DownloadState.Completed or DownloadState.Failed or DownloadState.Cancelled)));
+    }
+
+    private void OnTaskPropertyChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(DownloadTask.State)) SignalActivity();
+    }
+
+    private void SignalActivity() => Interlocked.Exchange(ref _activity, NewSignal()).TrySetResult();
+
+    private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private async Task DispatchAsync(CancellationToken cancellationToken)
     {
-        await foreach (var task in _pending.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        await foreach (var entry in _pending.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
         {
-            if (!IsRunnable(task))
-            {
-                _scheduled.TryRemove(task.Id, out _);
-                continue;
-            }
-
+            // Skipped here so that a stopped download does not wait for a slot.
+            if (TrySkip(entry)) continue;
             await _slots.WaitAsync(cancellationToken).ConfigureAwait(false);
-            var taskCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            _active[task.Id] = taskCancellation;
-
-            // Waiting for a slot can take as long as another download. Re-check after
-            // registering the cancellation so a Stop, Remove, or Stop All issued while
-            // this task waited is honoured instead of starting a cancelled download.
-            if (!IsRunnable(task))
-            {
-                _active.TryRemove(task.Id, out _);
-                _scheduled.TryRemove(task.Id, out _);
-                taskCancellation.Dispose();
-                _slots.Release();
-                continue;
-            }
-
-            _ = RunTaskAsync(task, taskCancellation);
+            // Waiting for a slot can take as long as another download, so a Stop, Remove, or
+            // Stop All issued meanwhile is honoured instead of starting a cancelled download.
+            if (TryBegin(entry, cancellationToken) is { } run) _ = RunAsync(entry, run);
+            else _slots.Release();
         }
     }
 
-    // Stop and Stop All mark queued tasks Cancelled, so a task that is no longer
-    // Queued (or was removed) when the dispatcher reaches it is skipped.
-    private bool IsRunnable(DownloadTask task) => task.State is DownloadState.Queued && _known.ContainsKey(task.Id);
-
-    private async Task RunTaskAsync(DownloadTask task, CancellationTokenSource taskCancellation)
+    private bool TrySkip(Entry entry)
     {
+        lock (_sync)
+        {
+            if (entry.Intent is Intent.Start) return false;
+            Release(entry);
+        }
+        SignalActivity();
+        return true;
+    }
+
+    /// <summary>Uses up the permission to start, so that nothing but a new one can run the download again.</summary>
+    private Run? TryBegin(Entry entry, CancellationToken cancellationToken)
+    {
+        lock (_sync)
+        {
+            if (entry.Intent is Intent.Start && _shutdown is null)
+            {
+                entry.Intent = Intent.None;
+                var run = new Run(entry.Task, _dispatcher, CancellationTokenSource.CreateLinkedTokenSource(cancellationToken));
+                entry.Active = entry.Latest = run;
+                _running.Add(run);
+                return run;
+            }
+            Release(entry);
+        }
+        SignalActivity();
+        return null;
+    }
+
+    private async Task RunAsync(Entry entry, Run run)
+    {
+        var task = entry.Task;
         try
         {
-            await _executor.ExecuteAsync(task, taskCancellation.Token).ConfigureAwait(false);
+            await _executor.ExecuteAsync(task, run, run.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (taskCancellation.IsCancellationRequested)
+        catch (OperationCanceledException) when (run.Token.IsCancellationRequested)
         {
-            _dispatcher.Enqueue(() =>
+            // The state comes last in both updates: the user can retry as soon as it shows.
+            run.Enqueue(() =>
             {
-                task.State = DownloadState.Cancelled;
                 task.StatusText = "Cancelled";
+                task.State = DownloadState.Cancelled;
             });
         }
         catch (Exception exception)
         {
-            _dispatcher.Enqueue(() =>
+            task.AppendLog(exception.Message, isError: true);
+            run.Enqueue(() =>
             {
-                task.State = DownloadState.Failed;
                 task.StatusText = "Failed";
                 task.ErrorMessage = exception.Message;
-                task.AppendLog(exception.Message, isError: true);
+                task.State = DownloadState.Failed;
             });
         }
         finally
         {
-            _active.TryRemove(task.Id, out _);
-            _scheduled.TryRemove(task.Id, out _);
-            taskCancellation.Dispose();
+            bool discard;
+            lock (_sync)
+            {
+                entry.Active = null;
+                // Nobody can retry it any more once it is removed or the app is closing.
+                discard = !_entries.ContainsKey(task.Id) || _shutdown is not null;
+                // It still counts as unfinished until its files are gone.
+                if (!discard) _running.Remove(run);
+                Release(entry);
+            }
             _slots.Release();
+            try
+            {
+                if (discard) await _executor.DiscardAsync(task).ConfigureAwait(false);
+            }
+            finally
+            {
+                lock (_sync) _running.Remove(run);
+                run.End();
+                SignalActivity();
+            }
         }
     }
 
@@ -301,4 +508,71 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
     }
 
     private static int ClampConcurrency(int value) => Math.Clamp(value, 1, 8);
+
+    private enum Intent
+    {
+        /// <summary>Nothing to start: the download has started, ended, or was stopped.</summary>
+        None,
+        /// <summary>Queued by hand. It starts when the user starts the queue.</summary>
+        Wait,
+        /// <summary>One run is authorized and has not started yet.</summary>
+        Start,
+    }
+
+    private sealed class Entry(DownloadTask task)
+    {
+        public DownloadTask Task { get; } = task;
+        public Intent Intent { get; set; } = Intent.Wait;
+        /// <summary>In the channel, waiting for a slot, or running. Keeps a download from being scheduled twice.</summary>
+        public bool IsScheduled { get; set; }
+        /// <summary>The run whose process has not ended yet.</summary>
+        public Run? Active { get; set; }
+        /// <summary>The most recent run, whose updates may still be on their way to the UI thread.</summary>
+        public Run? Latest { get; set; }
+    }
+
+    /// <summary>One execution of a download. Its updates are dropped once a retry replaces it.</summary>
+    private sealed class Run(DownloadTask task, IUiDispatcher dispatcher, CancellationTokenSource cancellation) : IUiDispatcher
+    {
+        private readonly TaskCompletionSource _ended = NewSignal();
+        private volatile bool _superseded;
+
+        public DownloadTask Task { get; } = task;
+        public CancellationToken Token { get; } = cancellation.Token;
+        public bool IsSuperseded => _superseded;
+        /// <summary>Completes when the process has ended and the queue has finished with the run. It never fails.</summary>
+        public Task Ended => _ended.Task;
+
+        public void Supersede() => _superseded = true;
+
+        public void Enqueue(Action action)
+        {
+            try
+            {
+                dispatcher.Enqueue(() => { if (!_superseded) action(); });
+            }
+            catch (UiDispatcherShutdownException)
+            {
+                // The window is gone, so there is nothing left to show the update on.
+            }
+        }
+
+        public void Cancel()
+        {
+            try
+            {
+                cancellation.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The run ended between taking it from the queue and cancelling it.
+            }
+        }
+
+        public void End()
+        {
+            cancellation.Dispose();
+            _ended.TrySetResult();
+        }
+    }
 }

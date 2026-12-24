@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -22,17 +23,25 @@ public sealed partial class YtDlpService(
     ISettingsService settingsService,
     IUiDispatcher dispatcher) : IYtDlpService
 {
+    // Kept per task so that Retry can resume a stopped full-quality clip. Locked while a run
+    // claims one and while DiscardAllAsync decides which are free, so that both never get it.
+    private readonly ConcurrentDictionary<Guid, ClipWorkspace> _clipWorkspaces = new();
+    // Given up by their downloads, but not deleted yet. Only folders that were created here
+    // are ever in these two, so nothing is deleted because of its name.
+    private readonly ConcurrentDictionary<ClipWorkspace, byte> _discardedWorkspaces = new();
+
     public async Task<MediaMetadata> AnalyzeAsync(DownloadRequest request, CancellationToken cancellationToken = default)
     {
         await toolMaintenanceService.WaitForIdleAsync(cancellationToken).ConfigureAwait(false);
-        var tools = toolLocator.Locate(settingsService.Current);
+        var settings = settingsService.Current;
+        var tools = toolLocator.Locate(settings);
         EnsureToolExists(tools.YtDlp, "yt-dlp");
         var standardOutput = new StringBuilder();
         var errors = new StringBuilder();
         var result = await processRunner.RunAsync(
             new ProcessRequest(
                 tools.YtDlp,
-                argumentBuilder.BuildProbeArguments(request.Url, request, tools.JavaScriptRuntime),
+                argumentBuilder.BuildProbeArguments(request.Url, request, tools.JavaScriptRuntime, settings),
                 Environment: YtDlpProcessEnvironment.Create(tools)),
             line =>
             {
@@ -45,14 +54,17 @@ public sealed partial class YtDlpService(
             throw new OperationCanceledException(cancellationToken);
         }
 
-        if (result.ExitCode != 0)
+        var output = standardOutput.ToString();
+        // yt-dlp also exits with an error when only a playlist entry is unavailable.
+        // It still prints the playlist then, and its other entries can be downloaded.
+        if (result.ExitCode != 0 && !IsPlaylistOutput(output))
         {
-            throw new YtDlpException(ClassifyError(errors.ToString(), request));
+            throw new YtDlpException(ClassifyError(CreateRedactor(settings, request).Redact(errors.ToString()), request));
         }
 
         try
         {
-            using var document = JsonDocument.Parse(standardOutput.ToString());
+            using var document = JsonDocument.Parse(output);
             return ParseMetadata(request.Url, document.RootElement);
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException)
@@ -61,9 +73,13 @@ public sealed partial class YtDlpService(
         }
     }
 
-    public async Task ExecuteAsync(DownloadTask task, CancellationToken cancellationToken)
+    public Task ExecuteAsync(DownloadTask task, CancellationToken cancellationToken) => ExecuteAsync(task, dispatcher, cancellationToken);
+
+    public async Task ExecuteAsync(DownloadTask task, IUiDispatcher updates, CancellationToken cancellationToken)
     {
         await toolMaintenanceService.WaitForIdleAsync(cancellationToken).ConfigureAwait(false);
+        // The app may have closed, and its folders been cleaned up, while this was waiting.
+        cancellationToken.ThrowIfCancellationRequested();
         var settings = settingsService.Current;
         var tools = toolLocator.Locate(settings);
         EnsureToolExists(tools.YtDlp, "yt-dlp");
@@ -72,15 +88,121 @@ public sealed partial class YtDlpService(
             throw new MissingToolException("FFmpeg was not found. Open Settings > Tools and validate or select FFmpeg.");
         }
 
-        dispatcher.Enqueue(() =>
+        if (!task.Request.Trim.Enabled)
+        {
+            await DownloadAsync(task, updates, settings, tools, plan: null, workspace: null, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        // Rejects an output that cannot be kept safe before anything is created or started.
+        var plan = ClipOutputPlan.Create(task.Request, settings);
+        var workspace = await ClaimWorkspaceAsync(task, plan, settings.PreserveTemporaryFiles, cancellationToken).ConfigureAwait(false);
+        var completed = false;
+        try
+        {
+            workspace.Prepare(settings.PreserveTemporaryFiles);
+            completed = await DownloadAsync(task, updates, settings, tools, plan, workspace, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            workspace.EndUse();
+            // A stopped or failed full-quality download continues from its partial source on
+            // Retry. FFmpeg cannot continue a partial section, so that is never worth keeping.
+            var resumable = !completed && task.Request.Trim.Method is ClipDownloadMethod.DownloadThenTrim && !workspace.IsEmpty;
+            if (!resumable) await DiscardAsync(task).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// The folder of the earlier attempt when it was meant to write the same files, so that
+    /// this one can continue them, and otherwise a new folder in place of it. It belongs to
+    /// the run until <see cref="ClipWorkspace.EndUse"/>.
+    /// </summary>
+    private async Task<ClipWorkspace> ClaimWorkspaceAsync(DownloadTask task, ClipOutputPlan plan, bool keepSource, CancellationToken cancellationToken)
+    {
+        if (_clipWorkspaces.TryGetValue(task.Id, out var earlier) && !earlier.CanContinueWith(plan))
+        {
+            task.AppendLog("The output settings have changed since the last attempt, so this download starts from the beginning.");
+            await DiscardAsync(task, keepSource).ConfigureAwait(false);
+        }
+        lock (_clipWorkspaces)
+        {
+            // Closing the app cancels every run before it deletes the folders.
+            cancellationToken.ThrowIfCancellationRequested();
+            var workspace = _clipWorkspaces.GetOrAdd(task.Id, _ => ClipWorkspace.Create(plan));
+            workspace.BeginUse();
+            return workspace;
+        }
+    }
+
+    /// <summary>Deletes the working files kept for a retry, once the download can no longer be retried.</summary>
+    public Task DiscardAsync(DownloadTask task) => DiscardAsync(task, keepSource: null);
+
+    private async Task DiscardAsync(DownloadTask task, bool? keepSource)
+    {
+        if (!_clipWorkspaces.TryGetValue(task.Id, out var workspace) || workspace.IsInUse) return;
+        // In this order, so that DiscardAllAsync always finds it in one of the two.
+        _discardedWorkspaces[workspace] = 0;
+        _clipWorkspaces.TryRemove(task.Id, out _);
+        if (!await DeleteAsync(workspace, keepSource).ConfigureAwait(false))
+            task.AppendLog($"WARNING: Some temporary clip files are still in use. Ray's Loader will try to delete them again when it closes: {workspace.Root}");
+    }
+
+    /// <summary>
+    /// Deletes the working files of every clip, because the app is about to close and could
+    /// not find them again. A clip that is retried after this starts from the beginning.
+    /// The files of a run that has not ended are left alone: it still needs them, whether or
+    /// not Windows would let them be deleted. Returns every folder that is left.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> DiscardAllAsync()
+    {
+        var inUse = new List<ClipWorkspace>();
+        lock (_clipWorkspaces)
+        {
+            foreach (var (id, workspace) in _clipWorkspaces)
+            {
+                if (workspace.IsInUse)
+                {
+                    inUse.Add(workspace);
+                    continue;
+                }
+                _discardedWorkspaces[workspace] = 0;
+                _clipWorkspaces.TryRemove(id, out _);
+            }
+        }
+        var workspaces = _discardedWorkspaces.Keys.ToArray();
+        var deleted = await Task.WhenAll(workspaces.Select(workspace => DeleteAsync(workspace))).ConfigureAwait(false);
+        return inUse.Where(workspace => Directory.Exists(workspace.Root))
+            .Concat(workspaces.Where((_, index) => !deleted[index]))
+            .Select(workspace => workspace.Root).ToArray();
+    }
+
+    private async Task<bool> DeleteAsync(ClipWorkspace workspace, bool? keepSource = null)
+    {
+        var deleted = await workspace.DeleteAsync(keepSource).ConfigureAwait(false);
+        if (deleted) _discardedWorkspaces.TryRemove(workspace, out _);
+        return deleted;
+    }
+
+    /// <summary>
+    /// Runs yt-dlp and finishes the clip when there is one. Clips are built in
+    /// <paramref name="workspace"/> and moved from there as <paramref name="plan"/> says.
+    /// Returns false when the download was cancelled.
+    /// </summary>
+    private async Task<bool> DownloadAsync(DownloadTask task, IUiDispatcher updates, AppSettings settings, ToolPaths tools, ClipOutputPlan? plan, ClipWorkspace? workspace, CancellationToken cancellationToken)
+    {
+        updates.Enqueue(() =>
         {
             task.State = DownloadState.Preparing;
             task.StatusText = "Preparing";
             task.CurrentOperation = "Starting yt-dlp...";
             task.StartedAt = DateTimeOffset.UtcNow;
-            task.AppendLog("Starting yt-dlp and resolving the selected media streams.");
         });
+        // Log lines are added where they happen instead of through the UI thread. A download
+        // can print thousands, and this also keeps them in the order they were printed.
+        task.AppendLog("Starting yt-dlp and resolving the selected media streams.");
 
+        var redactor = CreateRedactor(settings, task.Request);
         var lastProgressUpdate = DateTimeOffset.MinValue;
         using var activityCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var seekTimeoutCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -94,8 +216,8 @@ public sealed partial class YtDlpService(
         // uses it to count only this download's partial files.
         string? mediaId = null;
         string? outputFile = null;
-        var activityTask = task.Request.Trim.Enabled
-            ? MonitorTrimActivityAsync(task, () => Volatile.Read(ref mediaId), dispatcher, seekTimeoutCancellation, downloadThenTrim, activityCancellation.Token)
+        var activityTask = workspace is not null
+            ? MonitorTrimActivityAsync(task, workspace.Root, plan is { HasCustomTemplate: true }, () => Volatile.Read(ref mediaId), updates, seekTimeoutCancellation, downloadThenTrim, activityCancellation.Token)
             : Task.CompletedTask;
         ProcessRunResult result;
         try
@@ -103,14 +225,21 @@ public sealed partial class YtDlpService(
             result = await processRunner.RunAsync(
                 new ProcessRequest(
                     tools.YtDlp,
-                    argumentBuilder.BuildDownloadArguments(task.Request, settings, tools.FfmpegDirectory, tools.JavaScriptRuntime),
+                    argumentBuilder.BuildDownloadArguments(task.Request, settings, tools.FfmpegDirectory, tools.JavaScriptRuntime, workspace is null ? null : plan?.BuildArguments(workspace.Root)),
                     Environment: YtDlpProcessEnvironment.Create(tools)),
                 line =>
                 {
-                    dispatcher.Enqueue(() => task.AppendLog(line.Text, line.IsError, line.Timestamp));
+                    if (workspace is not null && line.Text.StartsWith(AnnouncedMedia.Prefix, StringComparison.Ordinal))
+                    {
+                        // Only for Ray's Loader, so it is not logged.
+                        if (AnnouncedMedia.Parse(line.Text[AnnouncedMedia.Prefix.Length..]) is { } announced) workspace.MediaAnnounced(announced);
+                        return ValueTask.CompletedTask;
+                    }
+                    task.AppendLog(redactor.Redact(line.Text), line.IsError, line.Timestamp);
+                    if (workspace is not null && !line.IsError && MediaFileRegex().Match(line.Text) is { Success: true } media) workspace.MediaNamed(media.Groups["file"].Value);
                     if (line.Text.StartsWith("rays-title:", StringComparison.Ordinal))
                     {
-                        dispatcher.Enqueue(() =>
+                        updates.Enqueue(() =>
                         {
                             task.Title = line.Text["rays-title:".Length..].Trim();
                             task.State = DownloadState.Downloading;
@@ -118,22 +247,22 @@ public sealed partial class YtDlpService(
                             task.CurrentOperation = downloadThenTrim
                                 ? "Downloading the full-quality source before trimming..."
                                 : task.Request.Trim.Enabled ? "FFmpeg is seeking to the clip start..." : "Starting media transfer...";
-                            if (task.Request.Trim.Enabled)
+                        });
+                        if (task.Request.Trim.Enabled)
+                        {
+                            if (downloadThenTrim)
                             {
-                                if (downloadThenTrim)
+                                task.AppendLog($"Full-quality clip mode is downloading the selected source streams first. FFmpeg will then keep {FormatDuration(task.Request.Trim.StartSeconds)} through {FormatDuration(task.Request.Trim.EndSeconds)} and {(settings.PreserveTemporaryFiles ? "keep the full source beside the clip" : "discard the temporary source files")}.");
+                            }
+                            else
+                            {
+                                task.AppendLog($"FFmpeg is seeking to {FormatDuration(task.Request.Trim.StartSeconds)} and will download {FormatDuration(task.Request.Trim.EndSeconds - task.Request.Trim.StartSeconds)}. Seeking in very long remote files can take several minutes.");
+                                if (task.Request.Trim.Method is ClipDownloadMethod.FastPartialDownload)
                                 {
-                                    task.AppendLog($"Full-quality clip mode is downloading the selected source streams first. FFmpeg will then keep {FormatDuration(task.Request.Trim.StartSeconds)} through {FormatDuration(task.Request.Trim.EndSeconds)} and discard the temporary source files.");
-                                }
-                                else
-                                {
-                                    task.AppendLog($"FFmpeg is seeking to {FormatDuration(task.Request.Trim.StartSeconds)} and will download {FormatDuration(task.Request.Trim.EndSeconds - task.Request.Trim.StartSeconds)}. Seeking in very long remote files can take several minutes.");
-                                    if (task.Request.Trim.Method is ClipDownloadMethod.FastPartialDownload)
-                                    {
-                                        task.AppendLog("Fast partial mode is enabled. A lower-resolution combined stream may be used when it can seek more reliably.");
-                                    }
+                                    task.AppendLog("Fast partial mode is enabled. A lower-resolution combined stream may be used when it can seek more reliably.");
                                 }
                             }
-                        });
+                        }
                     }
                     else if (line.Text.StartsWith(YtDlpArgumentBuilder.MediaIdPrefix, StringComparison.Ordinal))
                     {
@@ -143,7 +272,9 @@ public sealed partial class YtDlpService(
                     {
                         var path = line.Text["rays-file:".Length..].Trim();
                         Volatile.Write(ref outputFile, path);
-                        dispatcher.Enqueue(() => task.OutputFilename = path);
+                        // A clip's file is still in its workspace here; its final path is set once it is published.
+                        if (workspace is null) updates.Enqueue(() => task.OutputFilename = path);
+                        else if (downloadThenTrim && path.Length > 0) workspace.MediaReported(path);
                     }
                     else if (progressParser.TryParse(line.Text, out var progress))
                     {
@@ -152,13 +283,13 @@ public sealed partial class YtDlpService(
                         if (now - lastProgressUpdate >= TimeSpan.FromMilliseconds(100) || progress.Percent >= 100 || progress.Operation != "Downloading")
                         {
                             lastProgressUpdate = now;
-                            dispatcher.Enqueue(() => ApplyProgress(task, progress));
+                            updates.Enqueue(() => ApplyProgress(task, progress));
                         }
                     }
 
                     return ValueTask.CompletedTask;
                 },
-                processId => dispatcher.Enqueue(() => task.ProcessId = processId),
+                processId => updates.Enqueue(() => task.ProcessId = processId),
                 seekTimeoutCancellation.Token).ConfigureAwait(false);
         }
         finally
@@ -166,6 +297,7 @@ public sealed partial class YtDlpService(
             activityCancellation.Cancel();
             try { await activityTask.ConfigureAwait(false); }
             catch (OperationCanceledException) when (activityCancellation.IsCancellationRequested) { }
+            workspace?.ProcessEnded();
         }
 
         if (result.WasCancelled)
@@ -175,13 +307,14 @@ public sealed partial class YtDlpService(
                 throw new YtDlpException("The source could not seek to the clip within 2 minutes. Retry with 'Fast partial download' or use 'Full quality, then trim'.");
             }
 
-            dispatcher.Enqueue(() =>
+            updates.Enqueue(() =>
             {
-                task.State = DownloadState.Cancelled;
                 task.StatusText = "Cancelled";
                 task.ProcessId = null;
+                // Last, because the user can retry as soon as it shows.
+                task.State = DownloadState.Cancelled;
             });
-            return;
+            return false;
         }
 
         if (result.ExitCode != 0)
@@ -189,19 +322,20 @@ public sealed partial class YtDlpService(
             throw new YtDlpException($"yt-dlp exited with code {result.ExitCode}. Open the task log for details.");
         }
 
-        if (downloadThenTrim)
+        if (workspace is not null)
         {
-            var source = Volatile.Read(ref outputFile);
-            if (string.IsNullOrEmpty(source))
-            {
-                throw new YtDlpException("yt-dlp did not report the downloaded file, so the clip could not be trimmed.");
-            }
-
-            var clip = await TrimDownloadedFileAsync(task, tools, Path.GetFullPath(source, task.OutputDirectory), cancellationToken).ConfigureAwait(false);
-            dispatcher.Enqueue(() => task.OutputFilename = clip);
+            var file = Volatile.Read(ref outputFile);
+            var download = string.IsNullOrEmpty(file) ? null : Path.GetFullPath(file, workspace.Root);
+            // The clip's folder is the only place where a file is certain to be this download's own.
+            if (download is not null && !workspace.Contains(download))
+                throw new YtDlpException($"yt-dlp saved this clip outside its temporary folder, so Ray's Loader left it alone: {download}. Remove options that change the output from the advanced arguments and retry.");
+            var clip = downloadThenTrim
+                ? await TrimDownloadedFileAsync(task, updates, tools, workspace, download, cancellationToken).ConfigureAwait(false)
+                : PublishPartialClip(task, workspace, download);
+            if (clip is not null) updates.Enqueue(() => task.OutputFilename = clip);
         }
 
-        dispatcher.Enqueue(() =>
+        updates.Enqueue(() =>
         {
             task.ProgressPercent = 100;
             task.State = DownloadState.Completed;
@@ -210,30 +344,39 @@ public sealed partial class YtDlpService(
             task.ProcessId = null;
             task.CompletedAt = DateTimeOffset.UtcNow;
         });
+        return true;
     }
 
     /// <summary>
-    /// Cuts the full-quality source into the clip file and deletes the source.
-    /// Returns the clip path.
+    /// Cuts the full-quality source into the clip, publishes it, and keeps the source
+    /// beside it when temporary files are preserved. Returns the clip path.
     /// </summary>
-    private async Task<string> TrimDownloadedFileAsync(DownloadTask task, ToolPaths tools, string source, CancellationToken cancellationToken)
+    private async Task<string> TrimDownloadedFileAsync(DownloadTask task, IUiDispatcher updates, ToolPaths tools, ClipWorkspace workspace, string? source, CancellationToken cancellationToken)
     {
+        if (source is null)
+        {
+            throw new YtDlpException("yt-dlp did not report the downloaded file, so the clip could not be trimmed.");
+        }
         if (!File.Exists(source))
         {
             throw new YtDlpException("The downloaded file could not be found, so the clip could not be trimmed.");
         }
 
-        var clip = ClipPathFor(source);
-        // FFmpeg picks the container from the extension, so keep it last.
-        var trimmed = Path.Combine(Path.GetDirectoryName(clip)!, $"{Path.GetFileNameWithoutExtension(clip)}.trimming{Path.GetExtension(clip)}");
-        dispatcher.Enqueue(() =>
+        workspace.SourceCompleted(source);
+        // Stopped just as the source finished: do not start another process.
+        cancellationToken.ThrowIfCancellationRequested();
+        var clipName = Path.GetFileName(ClipPathFor(source));
+        // FFmpeg picks the container from the extension.
+        var trimmed = workspace.NewTrimFile(Path.GetExtension(source));
+        updates.Enqueue(() =>
         {
             task.State = DownloadState.Processing;
             task.StatusText = "Trimming";
             task.CurrentOperation = "Trimming the clip with FFmpeg...";
-            task.AppendLog($"Trimming the download to {FormatDuration(task.Request.Trim.StartSeconds)} through {FormatDuration(task.Request.Trim.EndSeconds)}.");
         });
+        task.AppendLog($"Trimming the download to {FormatDuration(task.Request.Trim.StartSeconds)} through {FormatDuration(task.Request.Trim.EndSeconds)}.");
 
+        string clip;
         try
         {
             var result = await processRunner.RunAsync(
@@ -241,7 +384,7 @@ public sealed partial class YtDlpService(
                     Environment: YtDlpProcessEnvironment.Create(tools)),
                 line =>
                 {
-                    dispatcher.Enqueue(() => task.AppendLog(line.Text, line.IsError, line.Timestamp));
+                    task.AppendLog(line.Text, line.IsError, line.Timestamp);
                     return ValueTask.CompletedTask;
                 },
                 cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -251,13 +394,54 @@ public sealed partial class YtDlpService(
                 throw new YtDlpException($"FFmpeg could not trim the clip (exit code {result.ExitCode}). Open the task log for details.");
             }
 
-            File.Move(trimmed, clip, overwrite: true);
-            TryDelete(source);
-            return clip;
+            clip = workspace.PublishClip(trimmed, source, clipName);
         }
         finally
         {
             TryDelete(trimmed);
+        }
+
+        PublishRemainingFiles(task, workspace, clip, Path.GetFileNameWithoutExtension(clipName));
+        return clip;
+    }
+
+    /// <summary>Publishes a clip that yt-dlp cut itself. Returns null when advanced arguments made it write only other files, such as subtitles.</summary>
+    private string? PublishPartialClip(DownloadTask task, ClipWorkspace workspace, string? download)
+    {
+        if (download is not null && !File.Exists(download))
+        {
+            throw new YtDlpException("yt-dlp finished, but the clip file could not be found. Open the task log for details.");
+        }
+
+        string? clip;
+        try
+        {
+            clip = download is null ? null : workspace.PublishClip(download, download, Path.GetFileName(download));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A partial clip cannot be continued by a retry, so deleting it would lose a complete one.
+            _clipWorkspaces.TryRemove(task.Id, out _);
+            throw new YtDlpException($"The clip is complete, but could not be moved to its folder. It was left here: {download}. {exception.Message}", exception);
+        }
+        var others = PublishRemainingFiles(task, workspace, clip, Path.GetFileNameWithoutExtension(download) ?? string.Empty);
+        if (clip is null && others == 0) throw new YtDlpException("yt-dlp finished without saving a clip. Open the task log for details.");
+        return clip;
+    }
+
+    // The clip is already in place, so a problem with an extra file must not fail the download.
+    private int PublishRemainingFiles(DownloadTask task, ClipWorkspace workspace, string? clip, string downloadStem)
+    {
+        try
+        {
+            return workspace.PublishRemaining(clip, downloadStem);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Forgetting the workspace leaves the files where they are instead of deleting them.
+            _clipWorkspaces.TryRemove(task.Id, out _);
+            task.AppendLog($"WARNING: Some files that belong to the clip could not be moved and were left in {workspace.Root}: {exception.Message}");
+            return 1;
         }
     }
 
@@ -280,7 +464,7 @@ public sealed partial class YtDlpService(
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // A leftover partial clip is harmless; the next trim overwrites it.
+            // It is inside the clip's workspace, which is deleted or reused as a whole.
         }
     }
 
@@ -311,8 +495,10 @@ public sealed partial class YtDlpService(
 
     private static async Task MonitorTrimActivityAsync(
         DownloadTask task,
+        string directory,
+        bool anyName,
         Func<string?> mediaId,
-        IUiDispatcher dispatcher,
+        IUiDispatcher updates,
         CancellationTokenSource seekTimeoutCancellation,
         bool downloadThenTrim,
         CancellationToken cancellationToken)
@@ -324,12 +510,12 @@ public sealed partial class YtDlpService(
         {
             await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
             var elapsed = DateTimeOffset.UtcNow - started;
-            var receivedBytes = FindClipPartialBytes(task.OutputDirectory, task.Request.Trim, mediaId(), started.UtcDateTime);
+            var receivedBytes = FindClipPartialBytes(directory, task.Request.Trim, mediaId(), started.UtcDateTime, anyName);
             if (receivedBytes > 0)
             {
                 seekTimeoutCancellation.CancelAfter(Timeout.InfiniteTimeSpan);
             }
-            dispatcher.Enqueue(() =>
+            updates.Enqueue(() =>
             {
                 if (task.State is DownloadState.Processing or DownloadState.Completed or DownloadState.Failed or DownloadState.Cancelled) return;
                 task.State = DownloadState.Downloading;
@@ -366,9 +552,10 @@ public sealed partial class YtDlpService(
     /// output folder, so a file must carry this clip's range tag and the media id that
     /// the clip file name template includes. An id with characters yt-dlp would replace
     /// in a file name is matched on the range tag alone, so the seek timeout never fires
-    /// on a transfer that is actually running.
+    /// on a transfer that is actually running. With <paramref name="anyName"/>, for a
+    /// custom file name in a folder that holds nothing else, every partial file counts.
     /// </summary>
-    internal static long FindClipPartialBytes(string outputDirectory, TrimRange trim, string? mediaId, DateTime startedUtc)
+    internal static long FindClipPartialBytes(string outputDirectory, TrimRange trim, string? mediaId, DateTime startedUtc, bool anyName = false)
     {
         if (string.IsNullOrEmpty(mediaId)) return 0;
         var rangeTag = YtDlpArgumentBuilder.ClipRangeTag(trim);
@@ -376,10 +563,9 @@ public sealed partial class YtDlpService(
         try
         {
             if (!Directory.Exists(outputDirectory)) return 0;
-            return Directory.EnumerateFiles(outputDirectory, "*.part", SearchOption.TopDirectoryOnly)
+            return Directory.EnumerateFiles(outputDirectory, "*.part", anyName ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly)
                 .Select(path => new FileInfo(path))
-                .Where(file => file.Name.Contains(rangeTag, StringComparison.Ordinal)
-                    && file.Name.Contains(idTag, StringComparison.Ordinal)
+                .Where(file => (anyName || (file.Name.Contains(rangeTag, StringComparison.Ordinal) && file.Name.Contains(idTag, StringComparison.Ordinal)))
                     && file.LastWriteTimeUtc >= startedUtc.AddSeconds(-2))
                 .Sum(file => file.Length);
         }
@@ -402,10 +588,10 @@ public sealed partial class YtDlpService(
 
     private static MediaMetadata ParseMetadata(string url, JsonElement root)
     {
-        var isPlaylist = root.TryGetProperty("entries", out var entries) && entries.ValueKind is JsonValueKind.Array;
-        var media = isPlaylist && entries.GetArrayLength() > 0 ? entries[0] : root;
+        var isPlaylist = TryGetEntries(root, out _);
+        var media = FindFirstMedia(root);
         var formats = new List<MediaFormat>();
-        if (media.ValueKind is not JsonValueKind.Undefined && media.TryGetProperty("formats", out var formatElements) && formatElements.ValueKind is JsonValueKind.Array)
+        if (media.TryGetProperty("formats", out var formatElements) && formatElements.ValueKind is JsonValueKind.Array)
         {
             foreach (var format in formatElements.EnumerateArray())
             {
@@ -425,7 +611,7 @@ public sealed partial class YtDlpService(
         return new MediaMetadata(
             url,
             ReadString(root, "title").Length > 0 ? ReadString(root, "title") : ReadString(media, "title"),
-            ReadString(media, "thumbnail"),
+            ReadString(media, "thumbnail").Length > 0 ? ReadString(media, "thumbnail") : ReadString(root, "thumbnail"),
             ReadDouble(media, "duration"),
             isPlaylist,
             isLive,
@@ -434,6 +620,43 @@ public sealed partial class YtDlpService(
                 ? ReadString(media, "extractor_key")
                 : ReadString(root, "extractor_key"));
     }
+
+    private static bool IsPlaylistOutput(string output)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(output);
+            return TryGetEntries(document.RootElement, out _);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryGetEntries(JsonElement element, out JsonElement entries)
+    {
+        entries = default;
+        return element.ValueKind is JsonValueKind.Object && element.TryGetProperty("entries", out entries) && entries.ValueKind is JsonValueKind.Array;
+    }
+
+    /// <summary>
+    /// The first available media, also inside nested playlists such as a channel's tabs.
+    /// Unavailable entries are null; a playlist without a usable entry describes itself.
+    /// </summary>
+    private static JsonElement FindFirstMedia(JsonElement element)
+    {
+        while (TryGetEntries(element, out var entries))
+        {
+            var first = entries.EnumerateArray().FirstOrDefault(entry => entry.ValueKind is JsonValueKind.Object);
+            if (first.ValueKind is not JsonValueKind.Object) break;
+            element = first;
+        }
+        return element;
+    }
+
+    private static CredentialRedactor CreateRedactor(AppSettings settings, DownloadRequest request) =>
+        new([settings.Proxy, .. AdvancedArguments.Read(settings, request, ignoreUnreadable: true).Values(AdvancedArguments.Proxy)]);
 
     internal static string ClassifyError(string error, DownloadRequest? request = null)
     {
@@ -478,6 +701,13 @@ public sealed partial class YtDlpService(
     private static bool ReadBoolean(JsonElement element, string name) => element.ValueKind is JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True;
     private static double? ReadDouble(JsonElement element, string name) => element.ValueKind is JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.Number && value.TryGetDouble(out var result) ? result : null;
     private static long? ReadLong(JsonElement element, string name) => element.ValueKind is JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.Number && value.TryGetInt64(out var result) ? result : null;
+
+    /// <summary>
+    /// How yt-dlp mentions a media file it downloads, merges or converts, and subtitles. This adds
+    /// files that are not announced beforehand, such as separate chapters.
+    /// </summary>
+    [GeneratedRegex("""^\[\w+\] (?:(?:[^:]*; )?Destination: (?<file>.+)|Merging formats into "(?<file>.+)"|(?<file>.+) has already been downloaded)$""")]
+    private static partial Regex MediaFileRegex();
 
     [GeneratedRegex(@"\bage[- ]?(restrict|gate|verif|limit)|\bconfirm (your|you are of) age\b|inappropriate for some users")]
     private static partial Regex AgeRestrictionRegex();

@@ -97,7 +97,7 @@
                         <TextBlock Text="START QUEUE" />
                     </StackPanel>
                 </Button>
-                <Button Style="{StaticResource RlToolbarButtonStyle}" Click="StopAll_Click" AutomationProperties.Name="Stop all active and queued downloads">
+                <Button Style="{StaticResource RlToolbarButtonStyle}" Command="{Binding StopAllCommand}" AutomationProperties.Name="Stop all active and queued downloads">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <FontIcon FontSize="12" Glyph="&#xE71A;" />
                         <TextBlock Text="STOP ALL" />

@@ -25,27 +25,41 @@ public sealed partial class MainWindow : Window
     private readonly ISettingsService _settingsService;
     private readonly IUpdateService _updateService;
     private readonly IToolMaintenanceService _toolMaintenanceService;
+    private readonly IDownloadQueueService _downloadQueue;
+    private readonly UpdateInstallCoordinator _updateInstall;
     private readonly CancellationTokenSource _lifetimeCancellation = new();
     private bool _startupFlowStarted;
-    private bool _closeAfterSave;
+    private bool _readyToClose;
     private bool _closeInProgress;
 #if RAYSLOADER_DEV
     // Tells the DEV settings page which section the info bar's button should open.
     private bool _infoBarOffersAppUpdate;
 #endif
     private double _minimumSizeScale;
+    // Owns the page on screen and its view model.
+    private IDisposable? _currentPage;
 
     public MainWindow(
         MainViewModel viewModel,
         ISettingsService settingsService,
         IUpdateService updateService,
-        IToolMaintenanceService toolMaintenanceService)
+        IToolMaintenanceService toolMaintenanceService,
+        IDownloadQueueService downloadQueue,
+        UpdateInstallCoordinator updateInstall)
     {
         InitializeComponent();
         ViewModel = viewModel;
         _settingsService = settingsService;
         _updateService = updateService;
         _toolMaintenanceService = toolMaintenanceService;
+        _downloadQueue = downloadQueue;
+        _updateInstall = updateInstall;
+        viewModel.ConfirmStopAllAsync = ConfirmStopAllAsync;
+        updateInstall.ChooseAsync = unfinished => UpdateInstallPrompt.ShowAsync(RootGrid.XamlRoot, unfinished);
+        updateInstall.ReportLeftBehindAsync = folders => ReportLeftBehindAsync(folders, "Continue");
+        updateInstall.PropertyChanged += (_, _) => RefreshInstallInfoBar();
+        // The installer replaces the running app, so close once it has started.
+        updateInstall.InstallerLaunched += async (_, _) => await ExitAsync();
         RootGrid.DataContext = viewModel;
         Title = AppIdentity.DisplayName;
         AppLogo.Source = new BitmapImage(new Uri(AppIdentity.LogoUri));
@@ -76,7 +90,18 @@ public sealed partial class MainWindow : Window
 
     public void ShowDownloads()
     {
-        if (ContentFrame.Content is not DownloadsPage) ContentFrame.Content = App.Services.GetRequiredService<DownloadsPage>();
+        if (ContentFrame.Content is not DownloadsPage) ShowPage<DownloadsPage>();
+    }
+
+    /// <summary>Shows a new page and releases the previous one together with its view model.</summary>
+    private T ShowPage<T>() where T : Page
+    {
+        var page = OwnedService<T>.Create(App.Services);
+        ContentFrame.Content = page.Value;
+        var previous = _currentPage;
+        _currentPage = page;
+        previous?.Dispose();
+        return page.Value;
     }
 
     public async Task ShowAddDownloadAsync(string? initialUrl = null)
@@ -94,7 +119,7 @@ public sealed partial class MainWindow : Window
     public void ShowSupportedSites()
     {
         if (ContentFrame.Content is not SupportedSitesPage)
-            ContentFrame.Content = App.Services.GetRequiredService<SupportedSitesPage>();
+            ShowPage<SupportedSitesPage>();
         SupportedSitesItem.IsChecked = true;
     }
 
@@ -113,13 +138,13 @@ public sealed partial class MainWindow : Window
 
     private void ShowAbout()
     {
-        if (ContentFrame.Content is not AboutPage) ContentFrame.Content = App.Services.GetRequiredService<AboutPage>();
+        if (ContentFrame.Content is not AboutPage) ShowPage<AboutPage>();
         AboutItem.IsChecked = true;
     }
 
     private async void AddDownload_Click(object sender, RoutedEventArgs e) => await ShowAddDownloadAsync();
     private async void PasteAndAdd_Click(object sender, RoutedEventArgs e) => await ShowAddDownloadAsync(await ClipboardTextAsync());
-    private void Exit_Click(object sender, RoutedEventArgs e) => Close();
+    private async void Exit_Click(object sender, RoutedEventArgs e) => await ExitAsync();
     private void ShowDownloads_Click(object sender, RoutedEventArgs e) { AllItem.IsChecked = true; ShowDownloads(); }
     private void ShowSettings_Click(object sender, RoutedEventArgs e) => ShowSettings();
     private void ShowAbout_Click(object sender, RoutedEventArgs e) => ShowAbout();
@@ -155,6 +180,47 @@ public sealed partial class MainWindow : Window
     }
     private void RetryAll_Click(object sender, RoutedEventArgs e) => ViewModel.RetryAllFailedCommand.Execute(null);
     private void StopAll_Click(object sender, RoutedEventArgs e) => ViewModel.StopAllCommand.Execute(null);
+
+    private async Task<bool> ConfirmStopAllAsync()
+    {
+        var confirmation = new ContentDialog
+        {
+            XamlRoot = RootGrid.XamlRoot,
+            Title = "Stop all downloads?",
+            Content = "Active downloads will be cancelled and queued downloads will not start.",
+            PrimaryButtonText = "Stop all",
+            CloseButtonText = "Keep downloading",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        try
+        {
+            return await confirmation.ShowThemedAsync() is ContentDialogResult.Primary;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or COMException)
+        {
+            // Another dialog is already open, so nothing was confirmed.
+            return false;
+        }
+    }
+
+    private void CancelInstall_Click(object sender, RoutedEventArgs e) => _updateInstall.Cancel();
+
+    /// <summary>
+    /// Keeps a deferred installation visible, and cancellable, on every page. The settings
+    /// page shows the same status, but the user is likely to be watching the downloads.
+    /// </summary>
+    private void RefreshInstallInfoBar()
+    {
+        var waiting = _updateInstall.State is UpdateInstallState.Waiting or UpdateInstallState.Stopping;
+        // A failure is reported here only when the installation was waiting here.
+        var failed = _updateInstall.State is UpdateInstallState.Failed && InstallInfoBar.IsOpen;
+        InstallInfoBar.Title = failed ? "The update was not installed" : "An update is ready to install";
+        InstallInfoBar.Message = _updateInstall.StatusMessage;
+        InstallInfoBar.Severity = failed ? InfoBarSeverity.Warning : InfoBarSeverity.Informational;
+        InstallInfoBar.IsClosable = failed;
+        CancelInstallButton.Visibility = failed ? Visibility.Collapsed : Visibility.Visible;
+        InstallInfoBar.IsOpen = waiting || failed || (_updateInstall.State is UpdateInstallState.Launching && InstallInfoBar.IsOpen);
+    }
 
     private async void RootGrid_Loaded(object sender, RoutedEventArgs args)
     {
@@ -219,79 +285,137 @@ public sealed partial class MainWindow : Window
 
     private async void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
     {
-        if (AppIdentity.IsDevelopment)
+        if (_readyToClose) return;
+        // WinUI does not await async Closing handlers. Keep the window alive until
+        // ExitAsync has finished; it closes the window itself.
+        args.Cancel = true;
+        await ExitAsync();
+    }
+
+    /// <summary>
+    /// Closes the app once the final edits have reached disk, every download has ended, and
+    /// its temporary files are gone. Window.Close() does not raise AppWindow.Closing, so
+    /// everything that closes the app has to come through here instead of calling it.
+    /// </summary>
+    private async Task ExitAsync()
+    {
+        if (_closeInProgress) return;
+        _closeInProgress = true;
+        if (AppIdentity.IsDevelopment && !await TrySaveBeforeExitAsync())
         {
-            if (_closeAfterSave) return;
-            // WinUI does not await async Closing handlers. Keep the window alive
-            // until the final edits reach disk, including edits made just before X.
-            args.Cancel = true;
-            if (_closeInProgress) return;
-            _closeInProgress = true;
-            // Commit NumberBox text before disabling the editor. Keep settings
-            // stable while cancelled tool processes finish restoring their files.
-            SettingsNavigationItem.Focus(FocusState.Programmatic);
-            Rail.IsHitTestVisible = false;
-            RootGrid.IsHitTestVisible = false;
-            var autoSave = App.Services.GetRequiredService<SettingsAutoSaveService>();
-            CaptureWindowPlacement(sender, _settingsService.Current);
-            var saved = await autoSave.FlushAsync();
-            if (!saved)
-            {
-                Rail.IsHitTestVisible = true;
-                RootGrid.IsHitTestVisible = true;
-                var dialog = new ContentDialog
-                {
-                    Title = "Settings could not be saved",
-                    Content = new TextBlock { Text = autoSave.StatusMessage, TextWrapping = TextWrapping.Wrap },
-                    PrimaryButtonText = "Keep editing",
-                    SecondaryButtonText = "Exit without saving",
-                    DefaultButton = ContentDialogButton.Primary,
-                    XamlRoot = RootGrid.XamlRoot,
-                };
-                ContentDialogResult choice;
-                try { choice = await dialog.ShowThemedAsync(); }
-                catch (Exception exception) when (exception is InvalidOperationException or COMException)
-                {
-                    // Another dialog can already be open when the title-bar X
-                    // is clicked. Keep the editor usable and the edits in memory.
-                    _closeInProgress = false;
-                    UpdateInfoBar.Title = "Settings could not be saved";
-                    UpdateInfoBar.Message = "Close the open dialog and correct the settings error before exiting.";
-                    UpdateInfoBar.Severity = InfoBarSeverity.Error;
-                    UpdateInfoBar.IsOpen = true;
-                    return;
-                }
-                if (choice != ContentDialogResult.Secondary)
-                {
-                    _closeInProgress = false;
-                    return;
-                }
-                Rail.IsHitTestVisible = false;
-                RootGrid.IsHitTestVisible = false;
-            }
-            _lifetimeCancellation.Cancel();
-            _updateService.CancelActiveOperations();
-            if (ContentFrame.Content is SettingsView devSettingsPage)
-            {
-                devSettingsPage.ViewModel.CancelActiveToolOperation();
-                devSettingsPage.ViewModel.CancelActiveUpdate();
-            }
-            await _toolMaintenanceService.WaitForIdleAsync();
-            autoSave.Dispose();
-            _closeAfterSave = true;
-            Close();
+            _closeInProgress = false;
             return;
         }
-        _lifetimeCancellation.Cancel();
-        _updateService.CancelActiveOperations();
-        if (ContentFrame.Content is SettingsView settingsPage)
+
+        // From here on the app is closing: the user can no longer keep it open.
+        SetInputEnabled(false);
+        try
         {
-            settingsPage.ViewModel.CancelActiveUpdate();
-            settingsPage.ViewModel.CancelActiveToolOperation();
+            _lifetimeCancellation.Cancel();
+            _updateInstall.Cancel();
+            _updateService.CancelActiveOperations();
+            if (ContentFrame.Content is SettingsView settingsPage)
+            {
+                settingsPage.ViewModel.CancelActiveToolOperation();
+                settingsPage.ViewModel.CancelActiveUpdate();
+            }
+            var leftBehind = await _downloadQueue.ShutDownAsync();
+            await _toolMaintenanceService.WaitForIdleAsync();
+            if (AppIdentity.IsDevelopment) App.Services.GetRequiredService<SettingsAutoSaveService>().Dispose();
+            else await SaveOnExitAsync();
+            // An installer that is already running waits for the app to close. The user was
+            // told about these folders before it started.
+            if (leftBehind.Count > 0 && _updateInstall.State is not UpdateInstallState.Launched) await ReportLeftBehindAsync(leftBehind, "Exit");
         }
-        CaptureWindowPlacement(sender, _settingsService.Current);
+        catch (Exception exception)
+        {
+            // Whatever went wrong, the user asked to close the app.
+            System.Diagnostics.Debug.WriteLine(exception);
+        }
+        _readyToClose = true;
+        Close();
+    }
+
+    private void SetInputEnabled(bool enabled)
+    {
+        Rail.IsHitTestVisible = enabled;
+        RootGrid.IsHitTestVisible = enabled;
+    }
+
+    private async Task SaveOnExitAsync()
+    {
+        CaptureWindowPlacement(AppWindow, _settingsService.Current);
         try { await _settingsService.SaveAsync(_settingsService.Current); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { System.Diagnostics.Debug.WriteLine(exception); }
+    }
+
+    /// <summary>
+    /// Saves the last edits of the auto-saving DEV settings. Returns false, with the app
+    /// usable again, when that fails and the user chooses to keep editing.
+    /// </summary>
+    private async Task<bool> TrySaveBeforeExitAsync()
+    {
+        // Commit NumberBox text before disabling the editor. Keep settings
+        // stable while cancelled tool processes finish restoring their files.
+        SettingsNavigationItem.Focus(FocusState.Programmatic);
+        SetInputEnabled(false);
+        var autoSave = App.Services.GetRequiredService<SettingsAutoSaveService>();
+        CaptureWindowPlacement(AppWindow, _settingsService.Current);
+        if (await autoSave.FlushAsync()) return true;
+        // Settings were saved before the installer started, and it is waiting for the app to close.
+        if (_updateInstall.State is UpdateInstallState.Launched) return true;
+
+        SetInputEnabled(true);
+        var dialog = new ContentDialog
+        {
+            Title = "Settings could not be saved",
+            Content = new TextBlock { Text = autoSave.StatusMessage, TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = "Keep editing",
+            SecondaryButtonText = "Exit without saving",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = RootGrid.XamlRoot,
+        };
+        try
+        {
+            return await dialog.ShowThemedAsync() is ContentDialogResult.Secondary;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or COMException)
+        {
+            // Another dialog can already be open when the title-bar X
+            // is clicked. Keep the editor usable and the edits in memory.
+            UpdateInfoBar.Title = "Settings could not be saved";
+            UpdateInfoBar.Message = "Close the open dialog and correct the settings error before exiting.";
+            UpdateInfoBar.Severity = InfoBarSeverity.Error;
+            UpdateInfoBar.IsOpen = true;
+            return false;
+        }
+    }
+
+    /// <summary>Names temporary folders that are still in use, which can be large and would otherwise go unnoticed.</summary>
+    private async Task ReportLeftBehindAsync(IReadOnlyList<string> folders, string buttonText)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = "Some temporary files could not be deleted",
+            Content = new TextBlock
+            {
+                Text = $"Another program, or a download that has not stopped yet, is using them. You can delete {(folders.Count == 1 ? "this folder" : "these folders")} yourself later:\n\n{string.Join('\n', folders)}",
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true,
+            },
+            CloseButtonText = buttonText,
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = RootGrid.XamlRoot,
+        };
+        try
+        {
+            // Nobody may be there to answer, and the app must not stay open because of that.
+            await Task.WhenAny(dialog.ShowThemedAsync().AsTask(), Task.Delay(TimeSpan.FromSeconds(30)));
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or COMException)
+        {
+            System.Diagnostics.Debug.WriteLine(exception);
+        }
     }
 
     /// <summary>Minimizes the window when the user enabled Start minimized and setup is complete.</summary>
@@ -402,8 +526,7 @@ public sealed partial class MainWindow : Window
     private SettingsView ShowSettings()
     {
         if (ContentFrame.Content is SettingsView existing) return existing;
-        var page = App.Services.GetRequiredService<SettingsView>();
-        ContentFrame.Content = page;
+        var page = ShowPage<SettingsView>();
         SettingsNavigationItem.IsChecked = true;
         return page;
     }

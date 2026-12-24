@@ -90,17 +90,29 @@
             </Grid>
         </Border>
 
-        <InfoBar
-            x:Name="UpdateInfoBar"
-            Grid.Row="1"
-            Margin="12,8,12,0"
-            IsClosable="True"
-            IsOpen="False"
-            Severity="Informational">
-            <InfoBar.ActionButton>
-                <Button Content="Open updates" Click="OpenUpdates_Click" />
-            </InfoBar.ActionButton>
-        </InfoBar>
+        <StackPanel Grid.Row="1">
+            <InfoBar
+                x:Name="UpdateInfoBar"
+                Margin="12,8,12,0"
+                IsClosable="True"
+                IsOpen="False"
+                Severity="Informational">
+                <InfoBar.ActionButton>
+                    <Button Content="Open updates" Click="OpenUpdates_Click" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+            <!-- An update that waits for downloads to finish. -->
+            <InfoBar
+                x:Name="InstallInfoBar"
+                Margin="12,8,12,0"
+                IsClosable="False"
+                IsOpen="False"
+                Severity="Informational">
+                <InfoBar.ActionButton>
+                    <Button x:Name="CancelInstallButton" Content="Cancel installation" Click="CancelInstall_Click" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+        </StackPanel>
 
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>

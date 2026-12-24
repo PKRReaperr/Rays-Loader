@@ -41,7 +41,6 @@ public sealed partial class AddDownloadDialog : ContentDialog
     {
         if (_observedXamlRoot is not null) _observedXamlRoot.Changed -= XamlRoot_Changed;
         _observedXamlRoot = null;
-        ViewModel.Dispose();
     }
 
     private void XamlRoot_Changed(XamlRoot sender, XamlRootChangedEventArgs args) => UpdateResponsiveSize();

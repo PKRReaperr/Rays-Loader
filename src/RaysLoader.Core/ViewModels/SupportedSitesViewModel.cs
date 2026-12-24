@@ -30,8 +30,6 @@ public sealed partial class SupportedSitesViewModel(ISupportedSitesService suppo
     [RelayCommand(CanExecute = nameof(CanRefresh))]
     private Task RefreshAsync() => LoadCoreAsync(forceRefresh: true);
 
-    public void CancelLoading() => loadCancellation?.Cancel();
-
     public void Dispose()
     {
         var cancellation = Interlocked.Exchange(ref loadCancellation, null);

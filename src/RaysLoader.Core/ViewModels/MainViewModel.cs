@@ -21,15 +21,18 @@ public enum DownloadFilter
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly IDownloadQueueService _queue;
+    private readonly ISettingsService _settings;
     private readonly ObservableCollection<DownloadTask> _visibleDownloads = [];
     private readonly ReadOnlyObservableCollection<DownloadTask> _readOnlyVisibleDownloads;
+    private bool _confirmingStopAll;
 
     [ObservableProperty]
     private DownloadFilter selectedFilter;
 
-    public MainViewModel(IDownloadQueueService queue)
+    public MainViewModel(IDownloadQueueService queue, ISettingsService settings)
     {
         _queue = queue;
+        _settings = settings;
         _readOnlyVisibleDownloads = new ReadOnlyObservableCollection<DownloadTask>(_visibleDownloads);
         ((INotifyCollectionChanged)_queue.Downloads).CollectionChanged += DownloadsCollectionChanged;
         foreach (var task in _queue.Downloads) task.PropertyChanged += TaskPropertyChanged;
@@ -45,6 +48,9 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasVisibleDownloads => _visibleDownloads.Count > 0;
     public string EmptyTitle => SelectedFilter is DownloadFilter.All ? "No downloads yet" : $"No {SelectedFilter.ToString().ToLowerInvariant()} downloads";
     public string EmptyDescription => SelectedFilter is DownloadFilter.All ? "Add a link to start downloading." : "Downloads in this state will appear here.";
+
+    /// <summary>Asks whether to stop every download. The window sets it, so it works from any page.</summary>
+    public Func<Task<bool>>? ConfirmStopAllAsync { get; set; }
 
     public event EventHandler? AddDownloadRequested;
     public event EventHandler<DownloadTask>? LogRequested;
@@ -68,8 +74,30 @@ public sealed partial class MainViewModel : ObservableObject
 
     private bool CanStartQueue() => QueuedCount > 0;
 
+    /// <summary>
+    /// The one way a user stops every download, from the menu or the toolbar. It asks
+    /// first when that setting is on, and only once however often it is activated. App
+    /// code that has its own reason to stop downloads uses the queue directly.
+    /// </summary>
     [RelayCommand]
-    private void StopAll() => _queue.StopAll();
+    private async Task StopAllAsync()
+    {
+        if (_confirmingStopAll) return;
+        if (_settings.Current.ConfirmBeforeStoppingAll)
+        {
+            _confirmingStopAll = true;
+            try
+            {
+                if (ConfirmStopAllAsync is null || !await ConfirmStopAllAsync()) return;
+            }
+            finally
+            {
+                _confirmingStopAll = false;
+            }
+        }
+
+        _queue.StopAll();
+    }
 
     [RelayCommand]
     private void ClearCompleted() => _queue.ClearCompleted();

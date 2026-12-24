@@ -7,30 +7,26 @@ using RaysLoader.Settings;
 
 namespace RaysLoader.ViewModels;
 
-public sealed partial class SettingsViewModel(
-    ISettingsService settingsService,
-    IUpdateService updateService,
-    IToolMaintenanceService toolMaintenanceService,
-    bool developmentMode = false,
-    bool? applicationUpdates = null) : ObservableObject, IDisposable
+public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 {
+    private readonly ISettingsService settingsService;
+    private readonly IUpdateService updateService;
+    private readonly IToolMaintenanceService toolMaintenanceService;
+    private readonly UpdateInstallCoordinator updateInstall;
+    private readonly bool developmentMode;
     [ObservableProperty] private string statusMessage = string.Empty;
     [ObservableProperty] private bool isBusy;
-    [ObservableProperty] private string updateStatus = (applicationUpdates ?? !developmentMode)
-        ? CreateInitialUpdateStatus(updateService)
-        : LocalBuildUpdateStatus;
+    [ObservableProperty] private string updateStatus;
     [ObservableProperty] private double updateProgress;
     [ObservableProperty] private bool isUpdateBusy;
-    [ObservableProperty] private bool hasAvailableUpdate = (applicationUpdates ?? !developmentMode) && updateService.AvailableUpdate is not null;
-    [ObservableProperty] private AuthenticationMethodOption selectedAuthenticationMethod = AuthenticationOptions.FindMethod(settingsService.Current.AuthenticationMode);
-    [ObservableProperty] private BrowserCookieOption selectedBrowser = AuthenticationOptions.FindBrowser(settingsService.Current.BrowserCookies);
-    [ObservableProperty] private string ytDlpVersionText = FormatYtDlpVersion(toolMaintenanceService.LastSnapshot);
-    [ObservableProperty] private string ytDlpSourceText = FormatYtDlpSource(toolMaintenanceService.LastSnapshot);
-    [ObservableProperty] private string ffmpegVersionText = FormatFfmpegVersion(toolMaintenanceService.LastSnapshot);
-    [ObservableProperty] private string javaScriptRuntimeText = FormatJavaScriptRuntime(toolMaintenanceService.LastSnapshot);
-    [ObservableProperty] private string toolStatus = developmentMode
-        ? CreateDevelopmentToolStatus(toolMaintenanceService)
-        : toolMaintenanceService.LastMessage;
+    [ObservableProperty] private bool hasAvailableUpdate;
+    [ObservableProperty] private AuthenticationMethodOption selectedAuthenticationMethod;
+    [ObservableProperty] private BrowserCookieOption selectedBrowser;
+    [ObservableProperty] private string ytDlpVersionText;
+    [ObservableProperty] private string ytDlpSourceText;
+    [ObservableProperty] private string ffmpegVersionText;
+    [ObservableProperty] private string javaScriptRuntimeText;
+    [ObservableProperty] private string toolStatus;
     [ObservableProperty] private bool isToolBusy;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ToolUpdateActionText))]
@@ -42,15 +38,47 @@ public sealed partial class SettingsViewModel(
     private CancellationTokenSource? toolCancellation;
     private const string LocalBuildUpdateStatus = "This copy of Ray's Loader DEV is a local development build, so in-app updates are off. Copies installed with the DEV installer update themselves.";
 
+    public SettingsViewModel(
+        ISettingsService settingsService,
+        IUpdateService updateService,
+        IToolMaintenanceService toolMaintenanceService,
+        UpdateInstallCoordinator updateInstall,
+        bool developmentMode = false,
+        bool? applicationUpdates = null)
+    {
+        this.settingsService = settingsService;
+        this.updateService = updateService;
+        this.toolMaintenanceService = toolMaintenanceService;
+        this.updateInstall = updateInstall;
+        this.developmentMode = developmentMode;
+        ApplicationUpdatesEnabled = applicationUpdates ?? !developmentMode;
+        updateStatus = !ApplicationUpdatesEnabled ? LocalBuildUpdateStatus
+            : updateInstall.IsPending ? updateInstall.StatusMessage
+            : CreateInitialUpdateStatus(updateService);
+        hasAvailableUpdate = ApplicationUpdatesEnabled && updateService.AvailableUpdate is not null;
+        selectedAuthenticationMethod = AuthenticationOptions.FindMethod(settingsService.Current.AuthenticationMode);
+        selectedBrowser = AuthenticationOptions.FindBrowser(settingsService.Current.BrowserCookies);
+        var snapshot = toolMaintenanceService.LastSnapshot;
+        ytDlpVersionText = FormatYtDlpVersion(snapshot);
+        ytDlpSourceText = FormatYtDlpSource(snapshot);
+        ffmpegVersionText = FormatFfmpegVersion(snapshot);
+        javaScriptRuntimeText = FormatJavaScriptRuntime(snapshot);
+        toolStatus = developmentMode ? CreateDevelopmentToolStatus(toolMaintenanceService) : toolMaintenanceService.LastMessage;
+        // The coordinator outlives this view model, so Dispose must unsubscribe.
+        updateInstall.PropertyChanged += OnUpdateInstallChanged;
+    }
+
     public string CurrentVersionText => $"Current version: {updateService.CurrentVersion}";
     public bool IsDevelopmentMode => developmentMode;
     /// <summary>
     /// The public app always updates itself. DEV does so only when it was installed
     /// from a DEV installer, which carries the build version updates are compared with.
     /// </summary>
-    public bool ApplicationUpdatesEnabled => applicationUpdates ?? !developmentMode;
+    public bool ApplicationUpdatesEnabled { get; }
     public string ProductName => developmentMode ? "Ray's Loader DEV" : "Ray's Loader";
-    public bool CanDownloadUpdate => ApplicationUpdatesEnabled && HasAvailableUpdate && !IsUpdateBusy;
+    /// <summary>An update is being checked, downloaded, or installed, or is waiting for downloads to finish.</summary>
+    public bool IsUpdateActive => IsUpdateBusy || updateInstall.IsPending;
+    public bool CanDownloadUpdate => ApplicationUpdatesEnabled && HasAvailableUpdate && !IsUpdateActive;
     public string ToolUpdateActionText => IsYtDlpUpdateBusy ? "Checking and updating…" : "Check and update yt-dlp";
     public string ToolDetailsActionText => IsToolDetailsBusy ? "Refreshing…" : "Refresh tool details";
     public bool InstallerLaunched { get; private set; }
@@ -204,15 +232,16 @@ public sealed partial class SettingsViewModel(
         {
             var progress = new Progress<double>(value => UpdateProgress = value);
             var installer = await updateService.DownloadInstallerAsync(update, progress, cancellation.Token);
-            UpdateStatus = "Installer verified. Starting the upgrade...";
-            await updateService.LaunchInstallerAsync(update, installer, cancellation.Token);
-            InstallerLaunched = true;
+            cancellation.Token.ThrowIfCancellationRequested();
+            await updateInstall.InstallAsync(update, installer);
+            InstallerLaunched = updateInstall.State is UpdateInstallState.Launched;
+            UpdateStatus = updateInstall.StatusMessage;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
             UpdateStatus = "Update cancelled. The current installation was not changed.";
         }
-        catch (Exception exception) when (exception is HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException or TaskCanceledException or System.ComponentModel.Win32Exception)
+        catch (Exception exception) when (exception is HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException or TaskCanceledException)
         {
             UpdateStatus = $"Update failed: {exception.Message}";
         }
@@ -227,6 +256,7 @@ public sealed partial class SettingsViewModel(
     {
         UpdateStatus = "Cancelling update...";
         updateCancellation?.Cancel();
+        updateInstall.Cancel();
     }
 
     [RelayCommand]
@@ -258,6 +288,7 @@ public sealed partial class SettingsViewModel(
 
     public void Dispose()
     {
+        updateInstall.PropertyChanged -= OnUpdateInstallChanged;
         var cancellation = Interlocked.Exchange(ref updateCancellation, null);
         cancellation?.Cancel();
         cancellation?.Dispose();
@@ -266,8 +297,17 @@ public sealed partial class SettingsViewModel(
         toolOperation?.Dispose();
     }
 
-    partial void OnIsUpdateBusyChanged(bool value)
+    private void OnUpdateInstallChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
+        if (args.PropertyName is nameof(UpdateInstallCoordinator.StatusMessage)) UpdateStatus = updateInstall.StatusMessage;
+        else if (args.PropertyName is nameof(UpdateInstallCoordinator.IsPending)) NotifyUpdateActivityChanged();
+    }
+
+    partial void OnIsUpdateBusyChanged(bool value) => NotifyUpdateActivityChanged();
+
+    private void NotifyUpdateActivityChanged()
+    {
+        OnPropertyChanged(nameof(IsUpdateActive));
         OnPropertyChanged(nameof(CanDownloadUpdate));
         CheckForUpdatesCommand.NotifyCanExecuteChanged();
         DownloadAndInstallCommand.NotifyCanExecuteChanged();
@@ -287,16 +327,16 @@ public sealed partial class SettingsViewModel(
         CancelToolOperationCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanStartUpdateOperation() => ApplicationUpdatesEnabled && !IsUpdateBusy;
+    private bool CanStartUpdateOperation() => ApplicationUpdatesEnabled && !IsUpdateActive;
     private bool CanStartDownloadOperation() => CanDownloadUpdate;
-    private bool CanCancelUpdate() => IsUpdateBusy && updateCancellation is not null;
+    private bool CanCancelUpdate() => updateInstall.IsPending || (IsUpdateBusy && updateCancellation is not null);
     private bool CanStartToolOperation() => !IsToolBusy;
     private bool CanCancelToolOperation() => IsToolBusy && toolCancellation is not null;
 
     private bool TryBeginUpdateOperation(out CancellationTokenSource cancellation)
     {
         cancellation = new CancellationTokenSource();
-        if (!ApplicationUpdatesEnabled)
+        if (!ApplicationUpdatesEnabled || updateInstall.IsPending)
         {
             cancellation.Dispose();
             return false;

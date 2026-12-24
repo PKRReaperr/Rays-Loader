@@ -10,6 +10,8 @@ public static class ArgumentTokenizer
         var current = new StringBuilder();
         var inQuotes = false;
         var escaping = false;
+        // "" is an argument too: an empty value, as in --proxy "".
+        var quoted = false;
         foreach (var character in value)
         {
             if (escaping)
@@ -28,12 +30,13 @@ public static class ArgumentTokenizer
             if (character == '"')
             {
                 inQuotes = !inQuotes;
+                quoted = true;
                 continue;
             }
 
             if (char.IsWhiteSpace(character) && !inQuotes)
             {
-                AddCurrent(arguments, current);
+                AddCurrent(arguments, current, ref quoted);
                 continue;
             }
 
@@ -50,18 +53,19 @@ public static class ArgumentTokenizer
             current.Append('\\');
         }
 
-        AddCurrent(arguments, current);
+        AddCurrent(arguments, current, ref quoted);
         return arguments;
     }
 
-    private static void AddCurrent(List<string> arguments, StringBuilder current)
+    private static void AddCurrent(List<string> arguments, StringBuilder current, ref bool quoted)
     {
-        if (current.Length == 0)
+        if (current.Length == 0 && !quoted)
         {
             return;
         }
 
         arguments.Add(current.ToString());
         current.Clear();
+        quoted = false;
     }
 }

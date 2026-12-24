@@ -53,15 +53,22 @@ public partial class App : Application
                 : new GitHubUpdateService(new HttpClient(), updatesDirectory));
             services.AddSingleton<IAppDataCleanupService, AppDataCleanupService>();
             services.AddSingleton<IDownloadQueueService, DownloadQueueService>();
+            services.AddSingleton(provider => new UpdateInstallCoordinator(
+                provider.GetRequiredService<IUpdateService>(),
+                provider.GetRequiredService<IDownloadQueueService>(),
+                cancellationToken => PrepareForInstallAsync(provider, cancellationToken)));
             services.AddSingleton<MainViewModel>();
-            services.AddTransient<AddDownloadViewModel>();
-            services.AddTransient(provider => new SettingsViewModel(
+            // View models that belong to one dialog or page are scoped, and are created with
+            // OwnedService so that closing their owner releases them.
+            services.AddScoped<AddDownloadViewModel>();
+            services.AddScoped(provider => new SettingsViewModel(
                 settings, provider.GetRequiredService<IUpdateService>(),
-                provider.GetRequiredService<IToolMaintenanceService>(), developmentMode: AppIdentity.IsDevelopment,
+                provider.GetRequiredService<IToolMaintenanceService>(),
+                provider.GetRequiredService<UpdateInstallCoordinator>(), developmentMode: AppIdentity.IsDevelopment,
                 applicationUpdates: AppIdentity.ApplicationUpdatesEnabled));
             if (AppIdentity.IsDevelopment)
                 services.AddSingleton(new SettingsAutoSaveService(settings));
-            services.AddTransient<SupportedSitesViewModel>();
+            services.AddScoped<SupportedSitesViewModel>();
             services.AddTransient<DownloadsPage>();
             services.AddTransient<SettingsPage>();
 #if RAYSLOADER_DEV
@@ -71,7 +78,7 @@ public partial class App : Application
             services.AddTransient<SupportedSitesPage>();
             services.AddSingleton<MainWindow>();
 
-            Services = services.BuildServiceProvider();
+            Services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
             MainWindow = Services.GetRequiredService<MainWindow>();
             MainWindow.Activate();
             MainWindow.ApplyStartupWindowState();
@@ -80,6 +87,28 @@ public partial class App : Application
         {
             WriteCrashLog(exception);
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Finishes what the installer would interrupt: a yt-dlp update that is replacing files,
+    /// and the latest settings. Returns an error message when settings cannot be saved.
+    /// </summary>
+    private static async Task<string?> PrepareForInstallAsync(IServiceProvider services, CancellationToken cancellationToken)
+    {
+        await services.GetRequiredService<IToolMaintenanceService>().WaitForIdleAsync(cancellationToken);
+        if (services.GetService<SettingsAutoSaveService>() is { } autoSave)
+            return await autoSave.FlushAsync(cancellationToken) ? null : autoSave.StatusMessage;
+
+        var settings = services.GetRequiredService<ISettingsService>();
+        try
+        {
+            await settings.SaveAsync(settings.Current, cancellationToken);
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or FormatException)
+        {
+            return $"Couldn't save settings: {exception.Message}";
         }
     }
 

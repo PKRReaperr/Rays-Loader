@@ -14,14 +14,11 @@ public sealed partial class SupportedSitesPage : Page
         ViewModel = viewModel;
         DataContext = viewModel;
         Loaded += SupportedSitesPage_Loaded;
-        Unloaded += SupportedSitesPage_Unloaded;
     }
 
     public SupportedSitesViewModel ViewModel { get; }
 
     private async void SupportedSitesPage_Loaded(object sender, RoutedEventArgs e) => await ViewModel.LoadAsync();
-
-    private void SupportedSitesPage_Unloaded(object sender, RoutedEventArgs e) => ViewModel.CancelLoading();
 
     private async void KnownIssue_Click(object sender, RoutedEventArgs e)
     {

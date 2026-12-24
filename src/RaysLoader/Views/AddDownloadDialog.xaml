@@ -241,8 +241,9 @@
                     <ComboBox Style="{StaticResource OptionComboStyle}" Header="Container" ItemsSource="{Binding Containers}" SelectedItem="{Binding Container, Mode=TwoWay}" Visibility="{Binding ShowsContainer, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     <ComboBox Style="{StaticResource OptionComboStyle}" Header="Audio format" ItemsSource="{Binding AudioFormats}" SelectedItem="{Binding AudioFormat, Mode=TwoWay}" Visibility="{Binding ShowsAudioOptions, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     <ComboBox Style="{StaticResource OptionComboStyle}" Header="Audio bitrate" ItemsSource="{Binding AudioBitrates}" SelectedItem="{Binding AudioBitrate, Mode=TwoWay}" Visibility="{Binding ShowsAudioOptions, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                    <ComboBox Style="{StaticResource OptionComboStyle}" Header="Exact format (optional)" ItemsSource="{Binding Formats}" SelectedItem="{Binding SelectedFormat, Mode=TwoWay}" ItemTemplate="{StaticResource FormatItemTemplate}" PlaceholderText="AUTOMATIC" />
+                    <ComboBox Style="{StaticResource OptionComboStyle}" Header="Exact format (optional)" ItemsSource="{Binding Formats}" SelectedItem="{Binding SelectedFormat, Mode=TwoWay}" IsEnabled="{Binding CanSelectExactFormat}" ItemTemplate="{StaticResource FormatItemTemplate}" PlaceholderText="AUTOMATIC" />
                 </StackPanel>
+                <TextBlock Style="{StaticResource RlCaptionTextStyle}" Text="{Binding ExactFormatHint}" Visibility="{Binding HasExactFormatHint, Converter={StaticResource BooleanToVisibilityConverter}}" />
             </StackPanel>
 
             <!-- 03 Output -->

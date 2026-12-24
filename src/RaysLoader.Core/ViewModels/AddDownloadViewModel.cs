@@ -41,6 +41,9 @@ public sealed partial class AddDownloadViewModel(IYtDlpService ytDlpService, ISe
     private bool normalizingTrimRange;
     private CancellationTokenSource? analysisCancellation;
     private string analyzedUrlFingerprint = string.Empty;
+    // The proxy used by the latest analysis, including one that is still waiting to start.
+    private string? analyzedProxy;
+    private bool disposed;
 
     public ObservableCollection<MediaFormat> Formats { get; } = [];
     public ObservableCollection<MediaPreviewItem> Previews { get; } = [];
@@ -65,6 +68,17 @@ public sealed partial class AddDownloadViewModel(IYtDlpService ytDlpService, ISe
     public string MediaDurationDisplay => FormatTimelineTime(MediaDurationSeconds);
     public bool UsesBrowserAuthentication => SelectedAuthenticationMethod.Mode is AuthenticationMode.Browser;
     public bool UsesCookiesFile => SelectedAuthenticationMethod.Mode is AuthenticationMode.CookiesFile;
+    /// <summary>
+    /// A format ID belongs to one video, so an exact format can only be chosen for a
+    /// single link that is not a playlist.
+    /// </summary>
+    public bool CanSelectExactFormat => Previews.Count == 1 && analyzedMetadata is { IsPlaylist: false };
+    public string ExactFormatHint => Previews.Count > 1
+        ? "Exact formats are only available for a single link. The options above apply to every link."
+        : analyzedMetadata is { IsPlaylist: true }
+            ? "Exact formats are only available for a single video. The options above apply to the whole playlist."
+            : string.Empty;
+    public bool HasExactFormatHint => ExactFormatHint.Length > 0;
     public bool CanQueue => !IsBusy && Previews.Count > 0 && Previews.All(preview => preview.IsReady) &&
                             analyzedUrlFingerprint.Equals(CreateUrlFingerprint(Urls), StringComparison.Ordinal);
     public string PreviewStatus => IsBusy
@@ -122,6 +136,21 @@ public sealed partial class AddDownloadViewModel(IYtDlpService ytDlpService, ISe
         OnPropertyChanged(nameof(ShowsVideoQuality));
         OnPropertyChanged(nameof(ShowsContainer));
         OnPropertyChanged(nameof(ShowsAudioOptions));
+        RefreshFormats();
+    }
+
+    // The preference decides whether a link is one video or a whole playlist, so the
+    // details already read for it, and the clip and format choices, no longer apply.
+    partial void OnDownloadPlaylistChanged(bool value)
+    {
+        if (!string.IsNullOrWhiteSpace(Urls)) ScheduleAutomaticAnalysis();
+    }
+
+    // A preview has to reach the website the way the download will. Every other advanced
+    // argument only affects the download, so it leaves the preview alone.
+    partial void OnAdditionalArgumentsChanged(string value)
+    {
+        if (!string.IsNullOrWhiteSpace(Urls) && CurrentProxy != analyzedProxy) ScheduleAutomaticAnalysis();
     }
 
     partial void OnIsBusyChanged(bool value)
@@ -183,6 +212,8 @@ public sealed partial class AddDownloadViewModel(IYtDlpService ytDlpService, ISe
 
     private async Task StartAnalysisAsync(bool debounce)
     {
+        if (disposed) return;
+        analyzedProxy = CurrentProxy;
         var cancellation = new CancellationTokenSource();
         var previous = Interlocked.Exchange(ref analysisCancellation, cancellation);
         previous?.Cancel();
@@ -197,6 +228,8 @@ public sealed partial class AddDownloadViewModel(IYtDlpService ytDlpService, ISe
             {
                 return;
             }
+            // The delay can end just before a newer analysis replaces this one.
+            if (!ReferenceEquals(analysisCancellation, cancellation)) return;
         }
 
         await AnalyzeUrlsAsync(cancellation);
@@ -218,13 +251,13 @@ public sealed partial class AddDownloadViewModel(IYtDlpService ytDlpService, ISe
             OnPropertyChanged(nameof(PreviewStatus));
 
             MediaMetadata? firstMetadata = null;
-            foreach (var preview in Previews)
+            foreach (var preview in Previews.ToArray())
             {
                 operation.Token.ThrowIfCancellationRequested();
                 try
                 {
                     var metadata = await ytDlpService.AnalyzeAsync(
-                        BuildRequest(preview.Url),
+                        BuildProbeRequest(preview.Url),
                         operation.Token);
                     if (!ReferenceEquals(analysisCancellation, operation)) return;
                     firstMetadata ??= metadata;
@@ -252,6 +285,7 @@ public sealed partial class AddDownloadViewModel(IYtDlpService ytDlpService, ISe
             }
 
             if (firstMetadata is not null) ApplyPrimaryMetadata(firstMetadata);
+            else ResetTimeline();
             if (Previews.Any(preview => preview.HasFailed))
             {
                 ErrorMessage = Previews.Count == 1
@@ -314,6 +348,7 @@ public sealed partial class AddDownloadViewModel(IYtDlpService ytDlpService, ISe
 
     public void Dispose()
     {
+        disposed = true;
         var cancellation = Interlocked.Exchange(ref analysisCancellation, null);
         cancellation?.Cancel();
         cancellation?.Dispose();
@@ -338,6 +373,18 @@ public sealed partial class AddDownloadViewModel(IYtDlpService ytDlpService, ISe
         await settingsService.SaveAsync(settings, cancellationToken);
     }
 
+    /// <summary>A preview does not depend on the format or clip, which are chosen from its result.</summary>
+    private DownloadRequest BuildProbeRequest(string url) => BuildRequest(url) with
+    {
+        VideoFormatId = string.Empty,
+        AudioFormatId = string.Empty,
+        Trim = new TrimRange(),
+    };
+
+    // Checked here as well as in the dialog, so that no other path can queue a batch or a
+    // playlist with the format ID of a single video.
+    private MediaFormat? ExactFormat => CanSelectExactFormat && SelectedFormat is { } format && IsUsable(format, Mode) ? format : null;
+
     private DownloadRequest BuildRequest(string url) => new()
     {
         Url = url,
@@ -355,16 +402,20 @@ public sealed partial class AddDownloadViewModel(IYtDlpService ytDlpService, ISe
         BrowserCookies = UsesBrowserAuthentication ? SelectedBrowser.Value : string.Empty,
         AdditionalArguments = AdditionalArguments,
         FilenameTemplate = settingsService.Current.FilenameTemplate,
-        VideoFormatId = SelectedFormat is { VideoCodec.Length: > 0 } format && format.VideoCodec != "none" ? format.Id : string.Empty,
-        AudioFormatId = SelectedFormat is { AudioCodec.Length: > 0 } audio && audio.AudioCodec != "none" && (audio.VideoCodec.Length == 0 || audio.VideoCodec == "none") ? audio.Id : string.Empty,
+        VideoFormatId = ExactFormat is { } video && HasCodec(video.VideoCodec) ? video.Id : string.Empty,
+        AudioFormatId = ExactFormat is { } audio && !HasCodec(audio.VideoCodec) ? audio.Id : string.Empty,
         Trim = new TrimRange(TrimEnabled, TrimStartSeconds, TrimEndSeconds, ExactBoundaries, SelectedClipMethod.Method),
     };
+
+    private string? CurrentProxy => YtDlpArgumentBuilder.EffectiveProxy(
+        settingsService.Current,
+        new DownloadRequest { Url = string.Empty, OutputDirectory = string.Empty, AdditionalArguments = AdditionalArguments });
 
     private void ResetTimeline()
     {
         analyzedMetadata = null;
-        Formats.Clear();
         SelectedFormat = null;
+        RefreshFormats();
         MediaDurationSeconds = 0;
         TrimStartSeconds = 0;
         TrimEndSeconds = 0;
@@ -372,8 +423,36 @@ public sealed partial class AddDownloadViewModel(IYtDlpService ytDlpService, ISe
         TrimEnabled = false;
     }
 
+    /// <summary>
+    /// Lists the formats the current mode can use. The selection is kept only when it is
+    /// still in the list, so a format from another mode or link never stays behind.
+    /// </summary>
+    private void RefreshFormats()
+    {
+        var selected = SelectedFormat;
+        Formats.Clear();
+        if (CanSelectExactFormat)
+        {
+            foreach (var format in analyzedMetadata!.Formats.Where(format => IsUsable(format, Mode))) Formats.Add(format);
+        }
+        SelectedFormat = selected is not null && Formats.Contains(selected) ? selected : null;
+        OnPropertyChanged(nameof(CanSelectExactFormat));
+        OnPropertyChanged(nameof(ExactFormatHint));
+        OnPropertyChanged(nameof(HasExactFormatHint));
+    }
+
+    private static bool IsUsable(MediaFormat format, DownloadMode mode) => mode switch
+    {
+        DownloadMode.VideoOnly => HasCodec(format.VideoCodec),
+        DownloadMode.AudioOnly => HasCodec(format.AudioCodec) && !HasCodec(format.VideoCodec),
+        _ => HasCodec(format.VideoCodec) || HasCodec(format.AudioCodec),
+    };
+
+    private static bool HasCodec(string codec) => codec.Length > 0 && codec != "none";
+
     private void ScheduleAutomaticAnalysis()
     {
+        if (disposed) return;
         analyzedUrlFingerprint = string.Empty;
         ErrorMessage = string.Empty;
         Previews.Clear();
@@ -400,8 +479,7 @@ public sealed partial class AddDownloadViewModel(IYtDlpService ytDlpService, ISe
         TrimEndSeconds = MediaDurationSeconds;
         CanSelectClip = Previews.Count == 1 && MediaDurationSeconds > 0 && !metadata.IsPlaylist && !metadata.IsLive;
         if (!CanSelectClip) TrimEnabled = false;
-        Formats.Clear();
-        foreach (var format in metadata.Formats) Formats.Add(format);
+        RefreshFormats();
     }
 
     private void HandleAuthenticationError(string message)

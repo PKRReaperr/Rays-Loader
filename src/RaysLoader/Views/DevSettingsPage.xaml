@@ -235,7 +235,7 @@
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <Button Command="{Binding CheckForUpdatesCommand}" Content="Check for updates" />
                                     <Button Style="{StaticResource RlAccentButtonStyle}" IsEnabled="{Binding CanDownloadUpdate}" Click="DownloadUpdate_Click" Content="Download and install" />
-                                    <Button Command="{Binding CancelUpdateCommand}" Content="Cancel" Visibility="{Binding IsUpdateBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    <Button Command="{Binding CancelUpdateCommand}" Content="Cancel" Visibility="{Binding IsUpdateActive, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                 </StackPanel>
                                 <ProgressBar Minimum="0" Maximum="100" Value="{Binding UpdateProgress}" Visibility="{Binding IsUpdateBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                 <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="{Binding UpdateStatus}" AutomationProperties.LiveSetting="Polite" />
@@ -253,8 +253,12 @@
                                     <TextBox Header="Proxy" Text="{Binding Settings.Proxy, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Optional proxy URL" />
                                     <TextBox Grid.Column="1" Header="Rate limit" Text="{Binding Settings.RateLimit, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="For example 5M" />
                                 </Grid>
+                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="The proxy is used for previews and downloads. A --proxy in the additional arguments replaces it." />
                                 <NumberBox Width="240" HorizontalAlignment="Left" Header="Concurrent fragments" Minimum="1" Maximum="32" SpinButtonPlacementMode="Compact" Value="{Binding Settings.ConcurrentFragments, Mode=TwoWay}" />
-                                <CheckBox Content="Preserve temporary files" IsChecked="{Binding Settings.PreserveTemporaryFiles, Mode=TwoWay}" />
+                                <StackPanel Spacing="2">
+                                    <CheckBox Content="Preserve temporary files" IsChecked="{Binding Settings.PreserveTemporaryFiles, Mode=TwoWay}" />
+                                    <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Keeps the separate streams that yt-dlp merges and, for full-quality clips, the full source beside the clip." />
+                                </StackPanel>
                                 <CheckBox Content="Verbose logging" IsChecked="{Binding Settings.VerboseLogging, Mode=TwoWay}" />
                             </StackPanel>
                         </Border>

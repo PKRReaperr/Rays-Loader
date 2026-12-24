@@ -50,12 +50,7 @@ public sealed partial class DevSettingsPage : Page
         .OfType<NavigationViewItem>()
         .First(item => item.Tag as string == tag);
 
-    private async void DownloadUpdate_Click(object sender, RoutedEventArgs e)
-    {
-        await ViewModel.DownloadAndInstallCommand.ExecuteAsync(null);
-        // The installer replaces the running app, so close once it has started.
-        if (ViewModel.InstallerLaunched) App.MainWindow.Close();
-    }
+    private async void DownloadUpdate_Click(object sender, RoutedEventArgs e) => await ViewModel.DownloadAndInstallCommand.ExecuteAsync(null);
 
     private void DevSettingsPage_Loaded(object sender, RoutedEventArgs e)
     {
@@ -66,7 +61,6 @@ public sealed partial class DevSettingsPage : Page
     private async void DevSettingsPage_Unloaded(object sender, RoutedEventArgs e)
     {
         AutoSave.PropertyChanged -= AutoSave_PropertyChanged;
-        ViewModel.Dispose();
         // The singleton keeps any pending save alive after navigation.
         try
         {
@@ -159,7 +153,7 @@ public sealed partial class DevSettingsPage : Page
 
     private async void CleanReset_Click(object sender, RoutedEventArgs e)
     {
-        if (ViewModel.IsUpdateBusy || ViewModel.IsToolBusy)
+        if (ViewModel.IsUpdateActive || ViewModel.IsToolBusy)
         {
             await ShowMessageAsync("Reset unavailable", "Cancel the active engine operation and wait for it to finish before resetting DEV app data.");
             return;

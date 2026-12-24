@@ -6,8 +6,14 @@ namespace RaysLoader.Services;
 
 public interface IYtDlpArgumentBuilder
 {
-    IReadOnlyList<string> BuildProbeArguments(string url, DownloadRequest? request = null, string? javaScriptRuntime = null);
-    IReadOnlyList<string> BuildDownloadArguments(DownloadRequest request, AppSettings settings, string? ffmpegDirectory, string? javaScriptRuntime = null);
+    IReadOnlyList<string> BuildProbeArguments(string url, DownloadRequest? request = null, string? javaScriptRuntime = null, AppSettings? settings = null);
+
+    /// <param name="request">The download.</param>
+    /// <param name="settings">Defaults that apply to every download.</param>
+    /// <param name="ffmpegDirectory">Where FFmpeg is, or null to let yt-dlp find it.</param>
+    /// <param name="javaScriptRuntime">The runtime some extractors need.</param>
+    /// <param name="outputOptions">Decides where files go in place of the request and of any -P or -o in the advanced arguments.</param>
+    IReadOnlyList<string> BuildDownloadArguments(DownloadRequest request, AppSettings settings, string? ffmpegDirectory, string? javaScriptRuntime = null, IReadOnlyList<string>? outputOptions = null);
     IReadOnlyList<string> BuildTrimArguments(TrimRange trim, string inputPath, string outputPath);
 }
 
@@ -20,18 +26,28 @@ public sealed class YtDlpArgumentBuilder : IYtDlpArgumentBuilder
     public const string FullSourceMarker = ".full-source";
     public const string ProgressTemplate = ProgressPrefix + "%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.fragment_index)s|%(progress.fragment_count)s|%(playlist_index)s|%(playlist_count)s";
 
-    public IReadOnlyList<string> BuildProbeArguments(string url, DownloadRequest? request = null, string? javaScriptRuntime = null)
+    public IReadOnlyList<string> BuildProbeArguments(string url, DownloadRequest? request = null, string? javaScriptRuntime = null, AppSettings? settings = null)
     {
-        var arguments = new List<string> { "--dump-single-json", "--no-warnings", "--skip-download" };
-        AddJavaScriptRuntime(arguments, javaScriptRuntime);
-        AddAuthentication(arguments, request);
+        var arguments = new List<string>
+        {
+            "--dump-single-json", "--no-warnings", "--skip-download",
+            // The preview shows a playlist's own title and one thumbnail, so reading every
+            // entry would only make long playlists slow. Single videos ignore this.
+            "--playlist-items", "1",
+        };
+        AddExtractionArguments(arguments, request, javaScriptRuntime);
+        // Advanced arguments are not used for previews, except for the proxy: a preview
+        // must reach the website the same way the download will. A mistake in the others is
+        // reported when the download is built.
+        AddProxy(arguments, settings, AdvancedArguments.Read(settings, request, ignoreUnreadable: true));
         arguments.Add(url);
         return arguments;
     }
 
-    public IReadOnlyList<string> BuildDownloadArguments(DownloadRequest request, AppSettings settings, string? ffmpegDirectory, string? javaScriptRuntime = null)
+    public IReadOnlyList<string> BuildDownloadArguments(DownloadRequest request, AppSettings settings, string? ffmpegDirectory, string? javaScriptRuntime = null, IReadOnlyList<string>? outputOptions = null)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var advanced = AdvancedArguments.Read(settings, request);
         var arguments = new List<string>
         {
             "--newline",
@@ -51,29 +67,19 @@ public sealed class YtDlpArgumentBuilder : IYtDlpArgumentBuilder
             "before_dl:" + MediaIdPrefix + "%(id)s",
             "--print",
             "after_move:rays-file:%(filepath)s",
-            "-P",
-            request.OutputDirectory,
-            "-o",
-            request.Trim.Enabled
-                ? $"%(title).200B [%(id)s] {ClipRangeTag(request.Trim)}{(request.Trim.Method is ClipDownloadMethod.DownloadThenTrim ? FullSourceMarker : string.Empty)}.%(ext)s"
-                : request.FilenameTemplate,
-            "-f",
-            BuildFormatSelector(request),
         };
+        if (outputOptions is null)
+            arguments.AddRange(["-P", request.OutputDirectory, "-o", request.Trim.Enabled ? ClipTemplate(request.Trim) : request.FilenameTemplate]);
+        else
+            arguments.AddRange(["--print", AnnouncedMedia.Template]);
+        arguments.AddRange(["-f", BuildFormatSelector(request)]);
 
         if (!string.IsNullOrWhiteSpace(ffmpegDirectory))
         {
             arguments.AddRange(["--ffmpeg-location", ffmpegDirectory]);
         }
 
-        AddJavaScriptRuntime(arguments, javaScriptRuntime);
-
-        if (!request.DownloadPlaylist)
-        {
-            arguments.Add("--no-playlist");
-        }
-
-        AddAuthentication(arguments, request);
+        AddExtractionArguments(arguments, request, javaScriptRuntime);
 
         if (request.Trim.Enabled)
         {
@@ -133,10 +139,7 @@ public sealed class YtDlpArgumentBuilder : IYtDlpArgumentBuilder
             arguments.Add("--embed-metadata");
         }
 
-        if (!string.IsNullOrWhiteSpace(settings.Proxy))
-        {
-            arguments.AddRange(["--proxy", settings.Proxy]);
-        }
+        AddProxy(arguments, settings, advanced);
 
         if (!string.IsNullOrWhiteSpace(settings.RateLimit))
         {
@@ -158,8 +161,16 @@ public sealed class YtDlpArgumentBuilder : IYtDlpArgumentBuilder
             arguments.Add("--verbose");
         }
 
-        arguments.AddRange(ArgumentTokenizer.Tokenize(settings.AdditionalArguments));
-        arguments.AddRange(ArgumentTokenizer.Tokenize(request.AdditionalArguments));
+        if (outputOptions is null)
+        {
+            arguments.AddRange(advanced.Without(AdvancedArguments.Proxy));
+        }
+        else
+        {
+            arguments.AddRange(advanced.Without(AdvancedArguments.Proxy, AdvancedArguments.Paths, AdvancedArguments.Output));
+            arguments.AddRange(outputOptions);
+        }
+        arguments.AddRange(advanced.Trailing);
         arguments.Add(request.Url);
         return arguments;
     }
@@ -217,6 +228,32 @@ public sealed class YtDlpArgumentBuilder : IYtDlpArgumentBuilder
         return "bestvideo";
     }
 
+    /// <summary>Arguments that decide what yt-dlp finds at a link, shared by previews and downloads so both see the same media.</summary>
+    private static void AddExtractionArguments(List<string> arguments, DownloadRequest? request, string? javaScriptRuntime)
+    {
+        AddJavaScriptRuntime(arguments, javaScriptRuntime);
+        if (request is { DownloadPlaylist: false }) arguments.Add("--no-playlist");
+        AddAuthentication(arguments, request);
+    }
+
+    /// <summary>
+    /// The proxy for a preview and its download. Null means that none was chosen, so yt-dlp
+    /// keeps its defaults. An empty value asks for a direct connection. As in yt-dlp, the
+    /// last --proxy wins, and any in the advanced arguments replaces the proxy setting.
+    /// </summary>
+    internal static string? EffectiveProxy(AppSettings? settings, DownloadRequest? request) =>
+        EffectiveProxy(settings, AdvancedArguments.Read(settings, request, ignoreUnreadable: true));
+
+    private static string? EffectiveProxy(AppSettings? settings, AdvancedArguments advanced) =>
+        advanced.Values(AdvancedArguments.Proxy).LastOrDefault()?.Trim()
+        ?? (string.IsNullOrWhiteSpace(settings?.Proxy) ? null : settings.Proxy);
+
+    /// <summary>Adds at most one --proxy, so that previews and downloads cannot resolve it differently.</summary>
+    private static void AddProxy(List<string> arguments, AppSettings? settings, AdvancedArguments advanced)
+    {
+        if (EffectiveProxy(settings, advanced) is { } proxy) arguments.AddRange([AdvancedArguments.Proxy, proxy]);
+    }
+
     private static void AddAuthentication(List<string> arguments, DownloadRequest? request)
     {
         if (!string.IsNullOrWhiteSpace(request?.CookiesFile))
@@ -251,6 +288,10 @@ public sealed class YtDlpArgumentBuilder : IYtDlpArgumentBuilder
         "-c", "copy",
         outputPath,
     ];
+
+    /// <summary>The file name of a clip, or of the full source that a full-quality clip is trimmed from.</summary>
+    internal static string ClipTemplate(TrimRange trim) =>
+        $"%(title).200B [%(id)s] {ClipRangeTag(trim)}{(trim.Method is ClipDownloadMethod.DownloadThenTrim ? FullSourceMarker : string.Empty)}.%(ext)s";
 
     /// <summary>The "[start-end]" part of a clip's file name, which identifies its files on disk.</summary>
     internal static string ClipRangeTag(TrimRange trim) => $"[{FormatNumber(trim.StartSeconds)}-{FormatNumber(trim.EndSeconds)}]";

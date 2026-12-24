@@ -27,16 +27,9 @@ public sealed partial class SettingsPage : Page
         _cleanupService = cleanupService;
         _downloadQueue = downloadQueue;
         DataContext = viewModel;
-        Unloaded += SettingsPage_Unloaded;
     }
 
     public SettingsViewModel ViewModel { get; }
-
-    private void SettingsPage_Unloaded(object sender, RoutedEventArgs e)
-    {
-        Unloaded -= SettingsPage_Unloaded;
-        ViewModel.Dispose();
-    }
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
@@ -44,11 +37,7 @@ public sealed partial class SettingsPage : Page
         App.MainWindow.RefreshTheme();
     }
 
-    private async void DownloadUpdate_Click(object sender, RoutedEventArgs e)
-    {
-        await ViewModel.DownloadAndInstallCommand.ExecuteAsync(null);
-        if (ViewModel.InstallerLaunched) App.MainWindow.Close();
-    }
+    private async void DownloadUpdate_Click(object sender, RoutedEventArgs e) => await ViewModel.DownloadAndInstallCommand.ExecuteAsync(null);
 
     private void AccentColor_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -88,7 +77,7 @@ public sealed partial class SettingsPage : Page
 
     private async void CleanReset_Click(object sender, RoutedEventArgs e)
     {
-        if (ViewModel.IsUpdateBusy)
+        if (ViewModel.IsUpdateActive)
         {
             await ShowMessageAsync("Reset unavailable", "Cancel the active update operation and wait for it to finish before resetting app data.");
             return;

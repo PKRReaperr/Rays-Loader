@@ -48,7 +48,8 @@ public sealed class SettingsViewModelTests
         using var viewModel = new SettingsViewModel(
             settings,
             new BlockingUpdateService(blockCheck: false, blockDownload: false),
-            new StubToolMaintenanceService());
+            new StubToolMaintenanceService(),
+            TestUpdateInstall.Create(new BlockingUpdateService(blockCheck: false, blockDownload: false)));
 
         await viewModel.ResetForSetupAsync();
 
@@ -92,7 +93,7 @@ public sealed class SettingsViewModelTests
     }
 
     private static SettingsViewModel CreateViewModel(IUpdateService updates, IToolMaintenanceService? tools = null) =>
-        new(new StubSettingsService(), updates, tools ?? new StubToolMaintenanceService());
+        new(new StubSettingsService(), updates, tools ?? new StubToolMaintenanceService(), TestUpdateInstall.Create(updates));
 
     private sealed class StubSettingsService : ISettingsService
     {
