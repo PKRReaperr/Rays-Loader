@@ -10,7 +10,7 @@
   #define MyDataDirName "RaysLoaderDev"
 #else
   #define MyAppName "Ray's Loader"
-  #define MyAppVersion "1.4.1"
+  #define MyAppVersion "1.4.2"
   #define MyDataDirName "RaysLoader"
 #endif
 #define MyAppPublisher "Rayware Inc."

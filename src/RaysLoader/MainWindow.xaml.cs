@@ -533,10 +533,12 @@ public sealed partial class MainWindow : Window
 
     private static string VersionLabel()
     {
-        // An installed DEV build is identified by its build version, not the release it branched from.
-        if (AppIdentity.DevBuildVersion is { } devBuildVersion) return $"DEV {devBuildVersion}";
         var version = typeof(MainWindow).Assembly.GetName().Version;
-        return version is null ? string.Empty : $"V{version.Major}.{version.Minor}.{version.Build}";
+        var release = version is null ? string.Empty : $"{version.Major}.{version.Minor}.{version.Build}";
+        // Several DEV builds share a release number, so an installed one also shows its build version.
+        if (AppIdentity.DevBuildVersion is { } devBuildVersion) return $"DEV {release}\n{devBuildVersion}";
+        if (AppIdentity.IsDevelopment) return $"DEV {release}";
+        return version is null ? string.Empty : $"V{release}";
     }
 
     private void RootGrid_ActualThemeChanged(FrameworkElement sender, object args) => ApplyCaptionButtonColors();
