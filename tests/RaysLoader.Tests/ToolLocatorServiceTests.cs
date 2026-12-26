@@ -74,6 +74,33 @@ public sealed class ToolLocatorServiceTests : IDisposable
     }
 
     [Fact]
+    public void FindsGalleryDlInATrustedDirectoryOnly()
+    {
+        var pathDirectory = Path.Combine(root, "gallery tools");
+        var expected = CreateExecutable(pathDirectory, "gallery-dl.exe");
+        var link = Path.Combine(root, "gallery-link");
+        CreateJunction(link, pathDirectory);
+
+        Assert.Equal(expected, CreateLocator(pathDirectory).Locate(new AppSettings()).GalleryDl, ignoreCase: true);
+        Assert.Equal(string.Empty, CreateLocator(link).Locate(new AppSettings()).GalleryDl);
+    }
+
+    [Fact]
+    public void NamesTheGalleryDlThatWouldBeNext()
+    {
+        var managed = CreateExecutable(Path.Combine(root, "managed"), "gallery-dl.exe");
+        var external = CreateExecutable(Path.Combine(root, "external"), "gallery-dl.exe");
+        // The same folder can be on PATH too, which does not make it another copy.
+        var path = $"{Path.GetDirectoryName(managed)}{Path.PathSeparator}{Path.GetDirectoryName(external)}";
+
+        var both = new ToolLocatorService([Path.GetDirectoryName(managed)!], () => path).Locate(new AppSettings());
+        Assert.Equal((managed, external), (both.GalleryDl, both.GalleryDlFallback));
+
+        var one = new ToolLocatorService([Path.GetDirectoryName(managed)!], () => null).Locate(new AppSettings());
+        Assert.Equal((managed, string.Empty), (one.GalleryDl, one.GalleryDlFallback));
+    }
+
+    [Fact]
     public void RejectsConfiguredExecutableInsideReparsePointDirectory()
     {
         var target = Path.Combine(root, "target");

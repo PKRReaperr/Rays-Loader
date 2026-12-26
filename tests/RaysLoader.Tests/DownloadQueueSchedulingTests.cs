@@ -365,6 +365,123 @@ public sealed class DownloadQueueSchedulingTests : IAsyncDisposable
         await queue.DisposeAsync();
     }
 
+    /// <summary>
+    /// Bunkr runs one file at a time, so a second one could only wait. It must do that without a
+    /// slot, or an album would keep every other download from starting.
+    /// </summary>
+    [Fact]
+    public async Task BunkrDownloadsThatWaitLeaveTheSpareSlotToOthers()
+    {
+        _settings.Current.MaximumSimultaneousDownloads = 2;
+        var release = NewSignal();
+        var order = new ConcurrentQueue<DownloadTask>();
+        _executor.Run = run =>
+        {
+            order.Enqueue(run.Task);
+            return IsBunkr(run.Task) ? release.Task : Task.CompletedTask;
+        };
+        var album = Enumerable.Range(1, 4).Select(index => _queue.Enqueue(BunkrRequest(index), startImmediately: false)).ToArray();
+        var ordinary = _queue.Enqueue(Request("ordinary"), startImmediately: false);
+
+        _queue.StartQueued();
+        await _executor.WaitForStartAsync(ordinary);
+        await DrainAsync(leaveRunning: 1);
+
+        Assert.Equal(1, _executor.Starts(album[0]));
+        Assert.All(album[1..], waiting => Assert.Equal(0, _executor.Starts(waiting)));
+        Assert.Equal(1, _queue.ActiveCount);
+
+        release.SetResult();
+        await WaitUntilAsync(() => _queue.UnfinishedCount == 0);
+        Assert.Equal(1, _executor.MaximumConcurrentBunkr);
+        Assert.Equal(album, order.Where(IsBunkr));
+        Assert.Equal(2, _executor.MaximumConcurrent);
+    }
+
+    [Fact]
+    public async Task WithOneSlotBothProvidersKeepTheOrderOfTheList()
+    {
+        var order = new ConcurrentQueue<DownloadTask>();
+        _executor.Run = run =>
+        {
+            order.Enqueue(run.Task);
+            return Task.CompletedTask;
+        };
+        DownloadTask[] downloads =
+        [
+            _queue.Enqueue(Request("a"), startImmediately: false), _queue.Enqueue(BunkrRequest(1), startImmediately: false),
+            _queue.Enqueue(BunkrRequest(2), startImmediately: false), _queue.Enqueue(Request("b"), startImmediately: false),
+            _queue.Enqueue(BunkrRequest(3), startImmediately: false),
+        ];
+
+        _queue.StartQueued();
+        await WaitUntilAsync(() => _queue.UnfinishedCount == 0);
+
+        Assert.Equal(downloads, order);
+        Assert.Equal(1, _executor.MaximumConcurrent);
+    }
+
+    [Fact]
+    public async Task AStoppedOrRemovedBunkrDownloadIsSkippedAndTheNextOneStarts()
+    {
+        _settings.Current.MaximumSimultaneousDownloads = 2;
+        _executor.Run = run => run.Task.Url == BunkrRequest(1).Url ? WaitForCancellationAsync(run.Token) : Task.CompletedTask;
+        var album = Enumerable.Range(1, 4).Select(index => _queue.Enqueue(BunkrRequest(index))).ToArray();
+        await _executor.WaitForStartAsync(album[0]);
+
+        _queue.Stop(album[1]);
+        _queue.Remove(album[2]);
+        _queue.Stop(album[0]);
+        await _executor.WaitForStartAsync(album[3]);
+        await DrainAsync();
+
+        Assert.Equal(0, _executor.Starts(album[1]) + _executor.Starts(album[2]));
+        _queue.Retry(album[1]);
+        await _executor.WaitForStartAsync(album[1]);
+        Assert.Equal(1, _executor.MaximumConcurrentBunkr);
+    }
+
+    [Fact]
+    public async Task ARetriedBunkrDownloadWaitsForItsOldProcessWhileOthersStart()
+    {
+        _settings.Current.MaximumSimultaneousDownloads = 2;
+        var mayEnd = NewSignal();
+        _executor.Run = async run =>
+        {
+            if (!IsBunkr(run.Task) || run.Attempt > 1) return;
+            await WaitForCancellationAsync(run.Token);
+            run.Updates.Enqueue(() => run.Task.State = DownloadState.Cancelled);
+            await mayEnd.Task;
+        };
+        var download = _queue.Enqueue(BunkrRequest(1));
+        await _executor.WaitForStartAsync(download);
+        _queue.Stop(download);
+        await WaitUntilAsync(() => _ui.HasPending);
+        _ui.RunPending();
+
+        _queue.Retry(download);
+        await _executor.WaitForStartAsync(_queue.Enqueue(Request("ordinary")));
+        Assert.Equal(1, _executor.Starts(download));
+
+        mayEnd.SetResult();
+        await _executor.WaitForStartAsync(download, 2);
+        Assert.Equal(1, _executor.MaximumConcurrentBunkr);
+    }
+
+    [Fact]
+    public async Task ClosingStartsNoneOfTheBunkrDownloadsThatWait()
+    {
+        _settings.Current.MaximumSimultaneousDownloads = 2;
+        _executor.Run = run => WaitForCancellationAsync(run.Token);
+        var album = Enumerable.Range(1, 3).Select(index => _queue.Enqueue(BunkrRequest(index))).ToArray();
+        await _executor.WaitForStartAsync(album[0]);
+
+        await _queue.ShutDownAsync().WaitAsync(Timeout);
+
+        Assert.All(album[1..], waiting => Assert.Equal(0, _executor.Starts(waiting)));
+        Assert.Equal(0, _queue.ActiveCount);
+    }
+
     public ValueTask DisposeAsync() => _queue.DisposeAsync();
 
     /// <summary>
@@ -373,17 +490,20 @@ public sealed class DownloadQueueSchedulingTests : IAsyncDisposable
     /// the first one got its slot. This proves that nothing else runs without waiting a
     /// fixed time for it.
     /// </summary>
-    private async Task DrainAsync()
+    /// <param name="leaveRunning">How many downloads the test itself keeps running, each in its own slot.</param>
+    private async Task DrainAsync(int leaveRunning = 0)
     {
         for (var index = 0; index < 2; index++)
         {
             foreach (var marker in Enumerable.Range(0, _settings.Current.MaximumSimultaneousDownloads).Select(_ => _queue.Enqueue(Request(MarkerName))).ToArray())
                 await _executor.WaitForStartAsync(marker);
         }
-        await WaitUntilAsync(() => _queue.ActiveCount == 0);
+        await WaitUntilAsync(() => _queue.ActiveCount == leaveRunning);
     }
 
     private const string MarkerName = "marker";
+    private static bool IsBunkr(DownloadTask task) => task.Request.Provider is DownloadProvider.Bunkr;
+    private static DownloadRequest BunkrRequest(int number) => BunkrFixtures.BunkrRequest("C:\\Media") with { Url = $"https://bunkr.si/f/fakeslug{number:D5}" };
     private static bool IsMarker(DownloadTask task) => task.Url.EndsWith(MarkerName, StringComparison.Ordinal);
     private static DownloadRequest Request(string name) => new() { Url = $"https://example.test/{name}", OutputDirectory = "C:\\Media" };
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -427,7 +547,9 @@ public sealed class DownloadQueueSchedulingTests : IAsyncDisposable
         private readonly object _sync = new();
         private readonly Dictionary<Guid, (int Starts, int Running, int MostAtOnce)> _runs = [];
         private int _running;
+        private int _runningBunkr;
 
+        public int MaximumConcurrentBunkr { get; private set; }
         public Func<RunContext, Task> Run { get; set; } = _ => Task.CompletedTask;
         public int MaximumConcurrent { get; private set; }
         public bool HasDiscardedAll { get; private set; }
@@ -445,6 +567,7 @@ public sealed class DownloadQueueSchedulingTests : IAsyncDisposable
                 attempt = run.Starts + 1;
                 _runs[task.Id] = (attempt, run.Running + 1, Math.Max(run.MostAtOnce, run.Running + 1));
                 MaximumConcurrent = Math.Max(MaximumConcurrent, ++_running);
+                if (IsBunkr(task)) MaximumConcurrentBunkr = Math.Max(MaximumConcurrentBunkr, ++_runningBunkr);
             }
             try
             {
@@ -455,6 +578,7 @@ public sealed class DownloadQueueSchedulingTests : IAsyncDisposable
                 lock (_sync)
                 {
                     _running--;
+                    if (IsBunkr(task)) _runningBunkr--;
                     _runs[task.Id] = _runs[task.Id] with { Running = _runs[task.Id].Running - 1 };
                 }
             }

@@ -2,283 +2,392 @@
     x:Class="RaysLoader.Views.DevSettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:RaysLoader.Controls">
+    SizeChanged="Page_SizeChanged">
     <Page.Resources>
         <Style x:Key="SettingsCardStyle" TargetType="Border" BasedOn="{StaticResource RlPanelStyle}" />
-        <Style x:Key="SettingsCardTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource RlSectionTitleTextStyle}" />
-        <Style x:Key="SettingsDescriptionStyle" TargetType="TextBlock" BasedOn="{StaticResource RlCaptionTextStyle}" />
-        <Style x:Key="SettingsSectionHeadingStyle" TargetType="TextBlock" BasedOn="{StaticResource RlTitleTextStyle}">
-            <Setter Property="FontSize" Value="22" />
+        <Style x:Key="SettingsCardTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource RlSectionTitleTextStyle}">
+            <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
         </Style>
-        <Style x:Key="SettingsNavigationStyle" TargetType="Border">
-            <Setter Property="Background" Value="{ThemeResource RlBackgroundBrush}" />
-            <Setter Property="BorderBrush" Value="{ThemeResource RlRuleBrush}" />
+        <Style x:Key="SettingsDescriptionStyle" TargetType="TextBlock" BasedOn="{StaticResource RlCaptionTextStyle}" />
+        <!-- Live results and tool versions: the same size as a description, at full text contrast. -->
+        <Style x:Key="SettingsValueStyle" TargetType="TextBlock" BasedOn="{StaticResource RlCaptionTextStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource RlTextBrush}" />
+        </Style>
+        <Style x:Key="SettingsInsetStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource RlSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource RlRuleSoftBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="12" />
+        </Style>
+        <Style x:Key="SettingsDividerStyle" TargetType="Border">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Background" Value="{ThemeResource RlRuleBrush}" />
+        </Style>
+        <Style x:Key="SettingsExpanderStyle" TargetType="Expander">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="CornerRadius" Value="10" />
+        </Style>
+        <!-- The padding makes both kinds of field 40 high, so they line up with the Browse buttons. -->
+        <Style x:Key="SettingsTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource RlBoxTextBoxStyle}">
+            <Setter Property="MinHeight" Value="40" />
+            <Setter Property="Padding" Value="12,9,8,9" />
+        </Style>
+        <Style x:Key="SettingsComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource RlBoxComboBoxStyle}">
+            <Setter Property="MinWidth" Value="280" />
+            <Setter Property="Padding" Value="12,10,0,10" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <!-- Show choices as written instead of in capitals. -->
+            <Setter Property="ItemTemplate" Value="{x:Null}" />
         </Style>
     </Page.Resources>
 
     <Grid Background="{ThemeResource RlBackgroundBrush}">
-        <controls:BlueprintGrid LineBrush="{ThemeResource RlGridLineBrush}" CellSize="48" />
-        <Grid Padding="36,30,36,20">
-        <Grid MaxWidth="1100" HorizontalAlignment="Stretch" RowSpacing="18">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Grid ColumnSpacing="24">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <StackPanel VerticalAlignment="Bottom" Spacing="10">
-                <TextBlock Style="{StaticResource RlLabelTextStyle}" Foreground="{ThemeResource RlAccentTextBrush}" Text="// DEV" />
-                <!-- Scales the heading down instead of clipping it when the window is narrow. -->
-                <Viewbox HorizontalAlignment="Left" Stretch="Uniform" StretchDirection="DownOnly">
-                    <TextBlock Style="{StaticResource RlDisplayTextStyle}" Text="SETTINGS" AutomationProperties.HeadingLevel="Level1" AutomationProperties.Name="Settings" />
-                </Viewbox>
-                <TextBlock Style="{StaticResource RlBodyTextStyle}" Text="Tune your local Ray's Loader workspace. Changes save automatically." />
-            </StackPanel>
-            <Border Grid.Column="1" MinWidth="220" Padding="14,10" VerticalAlignment="Bottom" Background="{ThemeResource RlBackgroundBrush}" BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="1">
-                <Grid ColumnSpacing="10">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <Rectangle Width="8" Height="8" VerticalAlignment="Center" Fill="{ThemeResource RlAccentFillBrush}" />
-                    <TextBlock x:Name="SaveStatusText" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource RlMonoTextStyle}" Text="Changes save automatically" AutomationProperties.LiveSetting="Polite" />
-                    <Button x:Name="RetrySaveButton" Grid.Column="2" Padding="10,2" MinHeight="28" Content="Retry" Visibility="Collapsed" Click="RetrySave_Click" />
+
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="LayoutStates">
+                <VisualState x:Name="Wide" />
+                <VisualState x:Name="Compact">
+                    <VisualState.Setters>
+                        <Setter Target="HeaderArea.Padding" Value="24,24,24,0" />
+                        <Setter Target="SectionScrollViewer.Padding" Value="24" />
+                    </VisualState.Setters>
+                </VisualState>
+                <!-- Small work areas and large text: paired fields and action rows stack. -->
+                <VisualState x:Name="Narrow">
+                    <VisualState.Setters>
+                        <Setter Target="HeaderArea.Padding" Value="24,24,24,0" />
+                        <Setter Target="SectionScrollViewer.Padding" Value="24" />
+                        <Setter Target="SaveStatusPanel.(Grid.Row)" Value="1" />
+                        <Setter Target="SaveStatusPanel.(Grid.Column)" Value="0" />
+                        <Setter Target="SaveStatusPanel.HorizontalAlignment" Value="Left" />
+                        <Setter Target="SaveStatusPanel.Margin" Value="0,12,0,0" />
+
+                        <Setter Target="VideoQualityField.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="ContainerField.(Grid.Row)" Value="1" />
+                        <Setter Target="ContainerField.(Grid.Column)" Value="0" />
+                        <Setter Target="ContainerField.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="ContainerField.Margin" Value="0,16,0,0" />
+                        <Setter Target="AudioFormatField.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="AudioBitrateField.(Grid.Row)" Value="1" />
+                        <Setter Target="AudioBitrateField.(Grid.Column)" Value="0" />
+                        <Setter Target="AudioBitrateField.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="AudioBitrateField.Margin" Value="0,16,0,0" />
+                        <Setter Target="ProxyField.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="RateLimitField.(Grid.Row)" Value="1" />
+                        <Setter Target="RateLimitField.(Grid.Column)" Value="0" />
+                        <Setter Target="RateLimitField.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="RateLimitField.Margin" Value="0,16,0,0" />
+
+                        <Setter Target="YtDlpActions.Orientation" Value="Vertical" />
+                        <Setter Target="GalleryDlActions.Orientation" Value="Vertical" />
+                        <Setter Target="AppUpdateActions.Orientation" Value="Vertical" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <Grid x:Name="HeaderArea" Padding="32,32,32,0">
+            <!-- A capped star column keeps the page left aligned on a wide window. -->
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="960" /></Grid.ColumnDefinitions>
+            <StackPanel>
+                <Grid ColumnSpacing="24">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <StackPanel Spacing="4">
+                        <TextBlock Style="{StaticResource RlDisplayTextStyle}" Text="Settings" AutomationProperties.HeadingLevel="Level1" />
+                        <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="These settings apply only to Ray's Loader DEV." />
+                    </StackPanel>
+                    <StackPanel x:Name="SaveStatusPanel" Grid.Column="1" MinHeight="36" HorizontalAlignment="Right" VerticalAlignment="Bottom" Orientation="Horizontal" Spacing="8">
+                        <FontIcon x:Name="SavedIcon" VerticalAlignment="Center" FontSize="16" Glyph="&#xE74E;" Foreground="{ThemeResource RlTextMutedBrush}" AutomationProperties.AccessibilityView="Raw" />
+                        <FontIcon x:Name="SaveFailedIcon" VerticalAlignment="Center" FontSize="16" Glyph="&#xE783;" Foreground="{ThemeResource RlDangerBrush}" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
+                        <TextBlock x:Name="SaveStatusText" MaxWidth="320" VerticalAlignment="Center" Style="{StaticResource SettingsValueStyle}" Text="Changes save automatically" AutomationProperties.LiveSetting="Polite" />
+                        <Button x:Name="RetrySaveButton" VerticalAlignment="Center" Content="Retry" Visibility="Collapsed" Click="RetrySave_Click" AutomationProperties.Name="Retry saving settings" />
+                    </StackPanel>
                 </Grid>
-            </Border>
+
+                <InfoBar Margin="0,16,0,0" IsClosable="True" IsOpen="{Binding StatusMessage, Converter={StaticResource StringPresenceConverter}}" Message="{Binding StatusMessage}" Severity="Informational" />
+
+                <Border BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="0,0,0,1">
+                    <!-- The negative margin lines the first tab's text up with the page title. -->
+                    <NavigationView
+                        x:Name="SettingsSections"
+                        Height="48"
+                        Margin="-16,0,0,0"
+                        PaneDisplayMode="Top"
+                        IsBackButtonVisible="Collapsed"
+                        IsPaneToggleButtonVisible="False"
+                        IsSettingsVisible="False"
+                        IsTabStop="False"
+                        SelectionChanged="SettingsSections_SelectionChanged"
+                        AutomationProperties.Name="Settings sections">
+                        <NavigationView.MenuItems>
+                            <NavigationViewItem Content="Appearance" Tag="appearance" />
+                            <NavigationViewItem Content="Downloads" Tag="downloads" />
+                            <NavigationViewItem Content="Engine" Tag="engine" />
+                            <NavigationViewItem Content="Authentication" Tag="authentication" />
+                            <NavigationViewItem Content="Advanced" Tag="advanced" />
+                        </NavigationView.MenuItems>
+                    </NavigationView>
+                </Border>
+            </StackPanel>
         </Grid>
 
-        <InfoBar Grid.Row="1" IsClosable="True" IsOpen="{Binding StatusMessage, Converter={StaticResource StringPresenceConverter}}" Message="{Binding StatusMessage}" Severity="Informational" />
+        <!-- Spans the page so the scroll bar sits in the page padding, clear of the panels. -->
+        <ScrollViewer x:Name="SectionScrollViewer" Grid.Row="1" Padding="32,24,32,32" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="960" /></Grid.ColumnDefinitions>
 
-        <Border Grid.Row="2" Style="{StaticResource SettingsNavigationStyle}">
-            <NavigationView
-                x:Name="SettingsSections"
-                Height="48"
-                PaneDisplayMode="Top"
-                IsBackButtonVisible="Collapsed"
-                IsPaneToggleButtonVisible="False"
-                IsSettingsVisible="False"
-                IsTabStop="False"
-                SelectionChanged="SettingsSections_SelectionChanged">
-                <NavigationView.MenuItems>
-                    <NavigationViewItem Content="Appearance" Tag="appearance" />
-                    <NavigationViewItem Content="Downloads" Tag="downloads" />
-                    <NavigationViewItem Content="Engine" Tag="engine" />
-                    <NavigationViewItem Content="Authentication" Tag="authentication" />
-                    <NavigationViewItem Content="Advanced" Tag="advanced" />
-                </NavigationView.MenuItems>
-            </NavigationView>
-        </Border>
-        <ScrollViewer x:Name="SectionScrollViewer" Grid.Row="3" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" SizeChanged="SectionScrollViewer_SizeChanged">
-                <Grid MaxWidth="920" Margin="0,0,4,8" HorizontalAlignment="Center">
-                    <StackPanel x:Name="AppearanceSection" Spacing="12">
-                        <StackPanel Margin="0,0,0,4" Spacing="4">
-                            <TextBlock Style="{StaticResource SettingsSectionHeadingStyle}" Text="Make it yours" />
-                            <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Personalize your workspace. Theme and accent changes appear immediately." />
+                <StackPanel x:Name="AppearanceSection" Spacing="16">
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel Spacing="16">
+                            <StackPanel Spacing="4">
+                                <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="Theme and accent" />
+                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Changes appear immediately." />
+                            </StackPanel>
+                            <ComboBox Style="{StaticResource SettingsComboBoxStyle}" Header="Theme" ItemsSource="{Binding Themes}" SelectedItem="{Binding Settings.Theme, Mode=TwoWay}" SelectionChanged="Theme_SelectionChanged" />
+                            <RadioButtons x:Name="AccentChoices" Header="Accent color" MaxColumns="4" ItemsSource="{Binding AccentColors}" SelectedItem="{Binding Settings.AccentColor, Mode=TwoWay}" SelectionChanged="AccentColor_SelectionChanged" AutomationProperties.Name="Accent color">
+                                <RadioButtons.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel MinWidth="108" Orientation="Horizontal" Spacing="8">
+                                            <Ellipse Width="20" Height="20" Fill="{Binding Converter={StaticResource AccentColorToBrushConverter}}" Stroke="{ThemeResource RlRuleStrongBrush}" StrokeThickness="1" />
+                                            <TextBlock VerticalAlignment="Center" Text="{Binding Converter={StaticResource AccentColorToLabelConverter}}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </RadioButtons.ItemTemplate>
+                            </RadioButtons>
                         </StackPanel>
-                        <Border Style="{StaticResource SettingsCardStyle}">
-                            <StackPanel Spacing="18">
-                                <ComboBox Width="240" HorizontalAlignment="Left" Header="Theme" ItemsSource="{Binding Themes}" SelectedItem="{Binding Settings.Theme, Mode=TwoWay}" SelectionChanged="Theme_SelectionChanged" />
-                                <RadioButtons x:Name="AccentChoices" Header="Accent color" MaxColumns="4" ItemsSource="{Binding AccentColors}" SelectedItem="{Binding Settings.AccentColor, Mode=TwoWay}" SelectionChanged="AccentColor_SelectionChanged" AutomationProperties.Name="Accent color">
-                                    <RadioButtons.ItemTemplate>
-                                        <DataTemplate>
-                                            <StackPanel MinWidth="108" Orientation="Horizontal" Spacing="8">
-                                                <Rectangle Width="18" Height="18" Fill="{Binding Converter={StaticResource AccentColorToBrushConverter}}" Stroke="{ThemeResource RlRuleStrongBrush}" StrokeThickness="1" />
-                                                <TextBlock VerticalAlignment="Center" Text="{Binding Converter={StaticResource AccentColorToLabelConverter}}" />
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </RadioButtons.ItemTemplate>
-                                </RadioButtons>
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource SettingsCardStyle}">
-                            <StackPanel Spacing="12">
-                                <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="Window and notifications" />
-                                <CheckBox Content="Remember window position and size" IsChecked="{Binding Settings.RememberWindowPlacement, Mode=TwoWay}" />
-                                <CheckBox Content="Start minimized" IsChecked="{Binding Settings.StartMinimized, Mode=TwoWay}" />
-                                <CheckBox Content="Show completion notifications" IsChecked="{Binding Settings.ShowCompletionNotifications, Mode=TwoWay}" />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Margin="0,0,0,4" Style="{StaticResource SettingsCardTitleStyle}" Text="Window and notifications" />
+                            <CheckBox Content="Remember window position and size" IsChecked="{Binding Settings.RememberWindowPlacement, Mode=TwoWay}" />
+                            <CheckBox Content="Start minimized" IsChecked="{Binding Settings.StartMinimized, Mode=TwoWay}" />
+                            <CheckBox Content="Show completion notifications" IsChecked="{Binding Settings.ShowCompletionNotifications, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
 
-                    <StackPanel x:Name="DownloadsSection" Spacing="12" Visibility="Collapsed">
-                        <StackPanel Margin="0,0,0,4" Spacing="4">
-                            <TextBlock Style="{StaticResource SettingsSectionHeadingStyle}" Text="Your download defaults" />
-                            <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Choose where downloads go and the starting options for new downloads." />
+                <StackPanel x:Name="DownloadsSection" Spacing="16" Visibility="Collapsed">
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel Spacing="16">
+                            <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="Location and queue" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBox Style="{StaticResource SettingsTextBoxStyle}" Header="Default output directory" Text="{Binding Settings.DefaultOutputDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Choose a folder" />
+                                <Button Grid.Column="1" MinHeight="40" VerticalAlignment="Bottom" Click="BrowseOutput_Click" Content="Browse" AutomationProperties.Name="Browse for the default output directory" />
+                            </Grid>
+                            <NumberBox MinWidth="280" HorizontalAlignment="Left" Header="Maximum simultaneous downloads" Minimum="1" Maximum="8" SpinButtonPlacementMode="Compact" Value="{Binding Settings.MaximumSimultaneousDownloads, Mode=TwoWay}" />
+                            <CheckBox Content="Confirm before stopping all downloads" IsChecked="{Binding Settings.ConfirmBeforeStoppingAll, Mode=TwoWay}" />
                         </StackPanel>
-                        <Border Style="{StaticResource SettingsCardStyle}">
-                            <StackPanel Spacing="16">
-                                <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="Location and queue" />
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                    <TextBox Header="Default output directory" Text="{Binding Settings.DefaultOutputDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Choose a folder" />
-                                    <Button Grid.Column="1" VerticalAlignment="Bottom" Click="BrowseOutput_Click" Content="Browse" />
-                                </Grid>
-                                <NumberBox Width="260" HorizontalAlignment="Left" Header="Maximum simultaneous downloads" Minimum="1" Maximum="8" SpinButtonPlacementMode="Compact" Value="{Binding Settings.MaximumSimultaneousDownloads, Mode=TwoWay}" />
-                                <CheckBox Content="Confirm before stopping all downloads" IsChecked="{Binding Settings.ConfirmBeforeStoppingAll, Mode=TwoWay}" />
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource SettingsCardStyle}">
-                            <StackPanel Spacing="16">
+                    </Border>
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel Spacing="16">
+                            <StackPanel Spacing="4">
                                 <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="Format and filenames" />
-                                <Grid ColumnSpacing="12" RowSpacing="12">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                                    <ComboBox Header="Video quality" HorizontalAlignment="Stretch" ItemsSource="{x:Bind VideoQualities}" SelectedItem="{Binding Settings.DefaultVideoQuality, Mode=TwoWay}" />
-                                    <TextBox Grid.Column="1" Header="Container" Text="{Binding Settings.DefaultContainer, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                    <TextBox Grid.Row="1" Header="Audio format" Text="{Binding Settings.DefaultAudioFormat, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                    <TextBox Grid.Row="1" Grid.Column="1" Header="Audio bitrate" Text="{Binding Settings.DefaultAudioBitrate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                    <TextBox Grid.Row="2" Grid.ColumnSpan="2" Header="Filename template" Text="{Binding Settings.FilenameTemplate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                </Grid>
-                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Use best or a resolution such as 1080p for video quality; use a bitrate such as 192K for audio." />
+                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="The starting options for new downloads. Use best or a resolution such as 1080p for video quality; use a bitrate such as 192K for audio." />
                             </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource SettingsCardStyle}">
-                            <StackPanel Spacing="12">
-                                <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="Include with downloads" />
-                                <CheckBox Content="Download playlists" IsChecked="{Binding Settings.DownloadPlaylists, Mode=TwoWay}" />
-                                <CheckBox Content="Write subtitles" IsChecked="{Binding Settings.WriteSubtitles, Mode=TwoWay}" />
-                                <CheckBox Content="Embed metadata" IsChecked="{Binding Settings.EmbedMetadata, Mode=TwoWay}" />
-                                <CheckBox Content="Write thumbnails" IsChecked="{Binding Settings.WriteThumbnail, Mode=TwoWay}" />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-
-                    <StackPanel x:Name="EngineSection" Spacing="12" Visibility="Collapsed">
-                        <StackPanel Margin="0,0,0,4" Spacing="4">
-                            <TextBlock Style="{StaticResource SettingsSectionHeadingStyle}" Text="Download engine" />
-                            <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Keep yt-dlp ready for the sites you download from." />
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                <ComboBox x:Name="VideoQualityField" MinWidth="0" HorizontalAlignment="Stretch" Style="{StaticResource SettingsComboBoxStyle}" Header="Video quality" ItemsSource="{x:Bind VideoQualities}" SelectedItem="{Binding Settings.DefaultVideoQuality, Mode=TwoWay}" />
+                                <TextBox x:Name="ContainerField" Grid.Column="1" Style="{StaticResource SettingsTextBoxStyle}" Header="Container" Text="{Binding Settings.DefaultContainer, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </Grid>
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                <TextBox x:Name="AudioFormatField" Style="{StaticResource SettingsTextBoxStyle}" Header="Audio format" Text="{Binding Settings.DefaultAudioFormat, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBox x:Name="AudioBitrateField" Grid.Column="1" Style="{StaticResource SettingsTextBoxStyle}" Header="Audio bitrate" Text="{Binding Settings.DefaultAudioBitrate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </Grid>
+                            <TextBox Style="{StaticResource SettingsTextBoxStyle}" Header="Filename template" Text="{Binding Settings.FilenameTemplate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         </StackPanel>
-                        <Border Style="{StaticResource SettingsCardStyle}">
-                            <StackPanel Spacing="16">
-                                <StackPanel Spacing="5">
-                                    <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="{Binding YtDlpVersionText}" />
-                                    <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Check for a newer yt-dlp version and install it if one is available." />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="10">
-                                    <Button Style="{StaticResource RlAccentButtonStyle}" Command="{Binding UpdateYtDlpCommand}" Content="{Binding ToolUpdateActionText}" />
-                                    <Button Command="{Binding CancelToolOperationCommand}" Content="Cancel" Visibility="{Binding IsToolBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                    <ProgressRing Width="20" Height="20" IsActive="{Binding IsToolBusy}" Visibility="{Binding IsToolBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                </StackPanel>
-                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="{Binding ToolStatus}" AutomationProperties.LiveSetting="Polite" />
-                                <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                                <CheckBox Content="Keep yt-dlp updated when Ray's Loader starts" IsChecked="{Binding Settings.AutomaticallyUpdateYtDlp, Mode=TwoWay}" />
-                                <ComboBox Width="220" HorizontalAlignment="Left" Header="yt-dlp update channel" ItemsSource="{Binding YtDlpUpdateChannels}" SelectedItem="{Binding Settings.YtDlpUpdateChannel, Mode=TwoWay}" />
-                            </StackPanel>
-                        </Border>
-                        <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                            <Expander.Header>
-                                <StackPanel Spacing="4">
-                                    <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="Tool details and custom paths" />
-                                    <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Inspect installed tools or use your own executables." />
-                                </StackPanel>
-                            </Expander.Header>
-                            <StackPanel Spacing="16">
+                    </Border>
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Margin="0,0,0,4" Style="{StaticResource SettingsCardTitleStyle}" Text="Include with downloads" />
+                            <CheckBox Content="Download playlists" IsChecked="{Binding Settings.DownloadPlaylists, Mode=TwoWay}" />
+                            <CheckBox Content="Write subtitles" IsChecked="{Binding Settings.WriteSubtitles, Mode=TwoWay}" />
+                            <CheckBox Content="Embed metadata" IsChecked="{Binding Settings.EmbedMetadata, Mode=TwoWay}" />
+                            <CheckBox Content="Write thumbnails" IsChecked="{Binding Settings.WriteThumbnail, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- Each engine card reads top to bottom: version, source, actions, last result, preferences. -->
+                <StackPanel x:Name="EngineSection" Spacing="16" Visibility="Collapsed">
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel Spacing="16">
+                            <StackPanel Spacing="4">
+                                <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="{Binding YtDlpVersionText}" />
+                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Downloads media from supported sites. Check for a newer version and install it if one is available." />
                                 <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="{Binding YtDlpSourceText}" IsTextSelectionEnabled="True" />
-                                <TextBlock Text="{Binding FfmpegVersionText}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                                <TextBlock Text="{Binding JavaScriptRuntimeText}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                            </StackPanel>
+                            <StackPanel x:Name="YtDlpActions" Orientation="Horizontal" Spacing="8">
+                                <Button Style="{StaticResource RlAccentButtonStyle}" Command="{Binding UpdateYtDlpCommand}" Content="{Binding ToolUpdateActionText}" />
+                                <Button Command="{Binding CancelToolOperationCommand}" Content="Cancel" AutomationProperties.Name="Cancel the yt-dlp operation" Visibility="{Binding IsToolBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                <ProgressRing Width="20" Height="20" IsActive="{Binding IsToolBusy}" Visibility="{Binding IsToolBusy, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.Name="yt-dlp operation in progress" />
+                            </StackPanel>
+                            <Border Style="{StaticResource SettingsInsetStyle}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Style="{StaticResource RlLabelTextStyle}" Text="Status" />
+                                    <TextBlock Style="{StaticResource SettingsValueStyle}" Text="{Binding ToolStatus}" AutomationProperties.LiveSetting="Polite" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource SettingsDividerStyle}" />
+                            <CheckBox Content="Keep yt-dlp updated when Ray's Loader starts" IsChecked="{Binding Settings.AutomaticallyUpdateYtDlp, Mode=TwoWay}" />
+                            <ComboBox Style="{StaticResource SettingsComboBoxStyle}" Header="yt-dlp update channel" ItemsSource="{Binding YtDlpUpdateChannels}" SelectedItem="{Binding Settings.YtDlpUpdateChannel, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel Spacing="16">
+                            <StackPanel Spacing="4">
+                                <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="{Binding GalleryDlVersionText}" />
+                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Bunkr links use gallery-dl, which Ray's Loader installs from its official project on Codeberg. Nothing else needs it." />
+                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="{Binding GalleryDlSourceText}" IsTextSelectionEnabled="True" />
+                            </StackPanel>
+                            <StackPanel x:Name="GalleryDlActions" Orientation="Horizontal" Spacing="8">
+                                <Button Command="{Binding UpdateGalleryDlCommand}" Content="Install or update gallery-dl" />
+                                <Button Command="{Binding CheckGalleryDlStatusCommand}" Content="Check status" AutomationProperties.Name="Check gallery-dl status" />
+                                <Button Command="{Binding CancelGalleryDlOperationCommand}" Content="Cancel" AutomationProperties.Name="Cancel the gallery-dl operation" Visibility="{Binding IsGalleryDlBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                <ProgressRing Width="20" Height="20" IsActive="{Binding IsGalleryDlBusy}" Visibility="{Binding IsGalleryDlBusy, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.Name="gallery-dl operation in progress" />
+                            </StackPanel>
+                            <Border Style="{StaticResource SettingsInsetStyle}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Style="{StaticResource RlLabelTextStyle}" Text="Status" />
+                                    <TextBlock Style="{StaticResource SettingsValueStyle}" Text="{Binding GalleryDlStatus}" AutomationProperties.LiveSetting="Polite" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource SettingsDividerStyle}" />
+                            <CheckBox Content="Keep gallery-dl updated when Ray's Loader starts" IsChecked="{Binding Settings.AutomaticallyUpdateGalleryDl, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Expander Style="{StaticResource SettingsExpanderStyle}" AutomationProperties.Name="Tool details and custom paths">
+                        <Expander.Header>
+                            <StackPanel Margin="0,12" Spacing="4">
+                                <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="Tool details and custom paths" />
+                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Inspect installed tools or use your own executables." />
+                            </StackPanel>
+                        </Expander.Header>
+                        <StackPanel Spacing="16">
+                            <StackPanel Spacing="4">
+                                <TextBlock Style="{StaticResource SettingsValueStyle}" Text="{Binding FfmpegVersionText}" IsTextSelectionEnabled="True" />
+                                <TextBlock Style="{StaticResource SettingsValueStyle}" Text="{Binding JavaScriptRuntimeText}" IsTextSelectionEnabled="True" />
+                            </StackPanel>
+                            <StackPanel Spacing="8">
                                 <Button HorizontalAlignment="Left" Command="{Binding CheckToolStatusCommand}" Content="{Binding ToolDetailsActionText}" />
                                 <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Refreshing reads the installed tool versions. It does not check for a newer release." />
-                                <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Leave paths empty to use managed tools. Custom executables are managed externally and are never overwritten by the updater." />
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                    <TextBox Header="yt-dlp path" Text="{Binding Settings.YtDlpPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Managed yt-dlp" />
-                                    <Button Grid.Column="1" VerticalAlignment="Bottom" Tag="yt-dlp" Click="BrowseTool_Click" Content="Browse" />
-                                </Grid>
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                    <TextBox Header="FFmpeg path" Text="{Binding Settings.FfmpegPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Managed FFmpeg" />
-                                    <Button Grid.Column="1" VerticalAlignment="Bottom" Tag="ffmpeg" Click="BrowseTool_Click" Content="Browse" />
-                                </Grid>
-                                <Button HorizontalAlignment="Left" Click="OpenToolsFolder_Click" Content="Open managed tools folder" />
                             </StackPanel>
-                        </Expander>
-                    </StackPanel>
-
-                    <StackPanel x:Name="AuthenticationSection" Spacing="12" Visibility="Collapsed">
-                        <StackPanel Margin="0,0,0,4" Spacing="4">
-                            <TextBlock Style="{StaticResource SettingsSectionHeadingStyle}" Text="Authentication" />
-                            <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Choose how to sign in when a website requires it." />
+                            <Border Style="{StaticResource SettingsDividerStyle}" />
+                            <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Leave paths empty to use managed tools. Custom executables are managed externally and are never overwritten by the updater." />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBox Style="{StaticResource SettingsTextBoxStyle}" Header="yt-dlp path" Text="{Binding Settings.YtDlpPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Managed yt-dlp" />
+                                <Button Grid.Column="1" MinHeight="40" VerticalAlignment="Bottom" Tag="yt-dlp" Click="BrowseTool_Click" Content="Browse" AutomationProperties.Name="Browse for yt-dlp" />
+                            </Grid>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBox Style="{StaticResource SettingsTextBoxStyle}" Header="FFmpeg path" Text="{Binding Settings.FfmpegPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Managed FFmpeg" />
+                                <Button Grid.Column="1" MinHeight="40" VerticalAlignment="Bottom" Tag="ffmpeg" Click="BrowseTool_Click" Content="Browse" AutomationProperties.Name="Browse for FFmpeg" />
+                            </Grid>
+                            <Button HorizontalAlignment="Left" Click="OpenToolsFolder_Click" Content="Open managed tools folder" />
                         </StackPanel>
-                        <Border Style="{StaticResource SettingsCardStyle}">
-                            <StackPanel Spacing="16">
-                                <ComboBox Width="300" HorizontalAlignment="Left" Header="Preferred authentication method" ItemsSource="{Binding AuthenticationMethods}" SelectedItem="{Binding SelectedAuthenticationMethod, Mode=TwoWay}" />
-                                <StackPanel Spacing="10" Visibility="{Binding UsesBrowserAuthentication, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                    <ComboBox Width="300" HorizontalAlignment="Left" Header="Signed-in browser" ItemsSource="{Binding Browsers}" SelectedItem="{Binding SelectedBrowser, Mode=TwoWay}" />
-                                    <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Sign in on the website using this browser. Cookies are used only after a site asks for authentication. Firefox is recommended on Windows." />
-                                </StackPanel>
-                                <Grid ColumnSpacing="8" Visibility="{Binding UsesCookiesFile, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                    <TextBox Header="Default cookies file" Text="{Binding Settings.CookiesFile, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Choose cookies.txt" />
-                                    <Button Grid.Column="1" VerticalAlignment="Bottom" Click="BrowseCookies_Click" Content="Browse" />
-                                </Grid>
-                                <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Ray's Loader does not store account passwords. Keep browser cookies and cookie files private; never include them in logs or bug reports." />
-                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Authentication only unlocks media types supported by yt-dlp. It does not enable still Flickr photo downloads." />
-                                <HyperlinkButton Padding="0" HorizontalAlignment="Left" Content="Read the yt-dlp authentication guide" NavigateUri="https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp" />
+                    </Expander>
+                </StackPanel>
+
+                <StackPanel x:Name="AuthenticationSection" Spacing="16" Visibility="Collapsed">
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel Spacing="16">
+                            <StackPanel Spacing="4">
+                                <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="Sign-in method" />
+                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Choose how to sign in when a website requires it." />
                             </StackPanel>
-                        </Border>
-                    </StackPanel>
-
-                    <StackPanel x:Name="AdvancedSection" Spacing="12" Visibility="Collapsed">
-                        <StackPanel Margin="0,0,0,4" Spacing="4">
-                            <TextBlock Style="{StaticResource SettingsSectionHeadingStyle}" Text="Advanced" />
-                            <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="App updates, network, processing, and maintenance options." />
+                            <ComboBox Style="{StaticResource SettingsComboBoxStyle}" Header="Preferred authentication method" ItemsSource="{Binding AuthenticationMethods}" SelectedItem="{Binding SelectedAuthenticationMethod, Mode=TwoWay}" />
+                            <StackPanel Spacing="8" Visibility="{Binding UsesBrowserAuthentication, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <ComboBox Style="{StaticResource SettingsComboBoxStyle}" Header="Signed-in browser" ItemsSource="{Binding Browsers}" SelectedItem="{Binding SelectedBrowser, Mode=TwoWay}" />
+                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Sign in on the website using this browser. Cookies are used only after a site asks for authentication. Firefox is recommended on Windows." />
+                            </StackPanel>
+                            <Grid ColumnSpacing="8" Visibility="{Binding UsesCookiesFile, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBox Style="{StaticResource SettingsTextBoxStyle}" Header="Default cookies file" Text="{Binding Settings.CookiesFile, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Choose cookies.txt" />
+                                <Button Grid.Column="1" MinHeight="40" VerticalAlignment="Bottom" Click="BrowseCookies_Click" Content="Browse" AutomationProperties.Name="Browse for a cookies file" />
+                            </Grid>
+                            <Border Style="{StaticResource SettingsInsetStyle}">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <FontIcon Margin="0,2,0,0" VerticalAlignment="Top" FontSize="16" Glyph="&#xE72E;" Foreground="{ThemeResource RlTextSecondaryBrush}" AutomationProperties.AccessibilityView="Raw" />
+                                    <TextBlock Grid.Column="1" Style="{StaticResource SettingsValueStyle}" Text="Ray's Loader does not store account passwords. Keep browser cookies and cookie files private; never include them in logs or bug reports." />
+                                </Grid>
+                            </Border>
+                            <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Authentication only unlocks media types supported by yt-dlp. It does not enable still Flickr photo downloads." />
+                            <HyperlinkButton Padding="0" HorizontalAlignment="Left" Content="Read the yt-dlp authentication guide" NavigateUri="https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp" />
                         </StackPanel>
-                        <Border Style="{StaticResource SettingsCardStyle}">
-                            <StackPanel Spacing="16">
-                                <StackPanel Spacing="5">
-                                    <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="Ray's Loader DEV updates" />
-                                    <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="{Binding CurrentVersionText}" IsTextSelectionEnabled="True" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="10">
-                                    <Button Command="{Binding CheckForUpdatesCommand}" Content="Check for updates" />
-                                    <Button Style="{StaticResource RlAccentButtonStyle}" IsEnabled="{Binding CanDownloadUpdate}" Click="DownloadUpdate_Click" Content="Download and install" />
-                                    <Button Command="{Binding CancelUpdateCommand}" Content="Cancel" Visibility="{Binding IsUpdateActive, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                </StackPanel>
-                                <ProgressBar Minimum="0" Maximum="100" Value="{Binding UpdateProgress}" Visibility="{Binding IsUpdateBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="{Binding UpdateStatus}" AutomationProperties.LiveSetting="Polite" />
-                                <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                                <CheckBox Content="Check for a newer DEV build when Ray's Loader DEV starts" IsChecked="{Binding Settings.AutomaticallyCheckForUpdates, Mode=TwoWay}" IsEnabled="{Binding ApplicationUpdatesEnabled}" />
+                    </Border>
+                </StackPanel>
+
+                <StackPanel x:Name="AdvancedSection" Spacing="16" Visibility="Collapsed">
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel Spacing="16">
+                            <StackPanel Spacing="4">
+                                <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="Ray's Loader DEV updates" />
+                                <TextBlock Style="{StaticResource SettingsValueStyle}" Text="{Binding CurrentVersionText}" IsTextSelectionEnabled="True" />
                                 <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="DEV builds are test builds published from the dev branch. yt-dlp updates are managed separately in Engine." />
                             </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource SettingsCardStyle}">
-                            <StackPanel Spacing="16">
-                                <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="Network and processing" />
-                                <TextBox Header="Additional default yt-dlp arguments" Text="{Binding Settings.AdditionalArguments, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                <Grid ColumnSpacing="12">
+                            <StackPanel x:Name="AppUpdateActions" Orientation="Horizontal" Spacing="8">
+                                <Button Command="{Binding CheckForUpdatesCommand}" Content="Check for updates" />
+                                <Button Style="{StaticResource RlAccentButtonStyle}" IsEnabled="{Binding CanDownloadUpdate}" Click="DownloadUpdate_Click" Content="Download and install" />
+                                <Button Command="{Binding CancelUpdateCommand}" Content="Cancel" AutomationProperties.Name="Cancel the app update" Visibility="{Binding IsUpdateActive, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                            </StackPanel>
+                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding UpdateProgress}" Visibility="{Binding IsUpdateBusy, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.Name="App update progress" />
+                            <!-- Empty until there is something to report, so it has no frame of its own. -->
+                            <TextBlock Style="{StaticResource SettingsValueStyle}" Text="{Binding UpdateStatus}" AutomationProperties.LiveSetting="Polite" />
+                            <Border Style="{StaticResource SettingsDividerStyle}" />
+                            <CheckBox Content="Check for a newer DEV build when Ray's Loader DEV starts" IsChecked="{Binding Settings.AutomaticallyCheckForUpdates, Mode=TwoWay}" IsEnabled="{Binding ApplicationUpdatesEnabled}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel Spacing="16">
+                            <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="Network and processing" />
+                            <TextBox Style="{StaticResource SettingsTextBoxStyle}" Header="Additional default yt-dlp arguments" Text="{Binding Settings.AdditionalArguments, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <StackPanel Spacing="8">
+                                <Grid ColumnSpacing="16">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                    <TextBox Header="Proxy" Text="{Binding Settings.Proxy, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Optional proxy URL" />
-                                    <TextBox Grid.Column="1" Header="Rate limit" Text="{Binding Settings.RateLimit, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="For example 5M" />
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                    <TextBox x:Name="ProxyField" Style="{StaticResource SettingsTextBoxStyle}" Header="Proxy" Text="{Binding Settings.Proxy, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Optional proxy URL" />
+                                    <TextBox x:Name="RateLimitField" Grid.Column="1" Style="{StaticResource SettingsTextBoxStyle}" Header="Rate limit" Text="{Binding Settings.RateLimit, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="For example 5M" />
                                 </Grid>
                                 <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="The proxy is used for previews and downloads. A --proxy in the additional arguments replaces it." />
-                                <NumberBox Width="240" HorizontalAlignment="Left" Header="Concurrent fragments" Minimum="1" Maximum="32" SpinButtonPlacementMode="Compact" Value="{Binding Settings.ConcurrentFragments, Mode=TwoWay}" />
-                                <StackPanel Spacing="2">
-                                    <CheckBox Content="Preserve temporary files" IsChecked="{Binding Settings.PreserveTemporaryFiles, Mode=TwoWay}" />
-                                    <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Keeps the separate streams that yt-dlp merges and, for full-quality clips, the full source beside the clip." />
-                                </StackPanel>
-                                <CheckBox Content="Verbose logging" IsChecked="{Binding Settings.VerboseLogging, Mode=TwoWay}" />
                             </StackPanel>
-                        </Border>
-                        <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                            <Expander.Header>
-                                <StackPanel Spacing="4">
-                                    <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="App data and maintenance" />
-                                    <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Inspect or reset data belonging to this DEV app." />
-                                </StackPanel>
-                            </Expander.Header>
-                            <StackPanel Spacing="12">
-                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Downloaded media, external tools, and cookie files are kept when resetting app data." />
-                                <Button HorizontalAlignment="Left" Click="OpenSettingsFolder_Click" Content="Open DEV app data folder" />
-                                <Button HorizontalAlignment="Left" Click="CleanReset_Click" Content="Reset DEV app data…" />
+                            <NumberBox MinWidth="280" HorizontalAlignment="Left" Header="Concurrent fragments" Minimum="1" Maximum="32" SpinButtonPlacementMode="Compact" Value="{Binding Settings.ConcurrentFragments, Mode=TwoWay}" />
+                            <Border Style="{StaticResource SettingsDividerStyle}" />
+                            <StackPanel>
+                                <CheckBox Content="Preserve temporary files" IsChecked="{Binding Settings.PreserveTemporaryFiles, Mode=TwoWay}" />
+                                <!-- Indented to the checkbox label. -->
+                                <TextBlock Margin="28,0,0,0" Style="{StaticResource SettingsDescriptionStyle}" Text="Keeps the separate streams that yt-dlp merges and, for full-quality clips, the full source beside the clip." />
                             </StackPanel>
-                        </Expander>
-                    </StackPanel>
-                </Grid>
+                            <CheckBox Content="Verbose logging" IsChecked="{Binding Settings.VerboseLogging, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Expander Style="{StaticResource SettingsExpanderStyle}" AutomationProperties.Name="App data and maintenance">
+                        <Expander.Header>
+                            <StackPanel Margin="0,12" Spacing="4">
+                                <TextBlock Style="{StaticResource SettingsCardTitleStyle}" Text="App data and maintenance" />
+                                <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Inspect or reset data belonging to this DEV app." />
+                            </StackPanel>
+                        </Expander.Header>
+                        <StackPanel Spacing="16">
+                            <Button HorizontalAlignment="Left" Click="OpenSettingsFolder_Click" Content="Open DEV app data folder" />
+                            <Border Style="{StaticResource SettingsDividerStyle}" />
+                            <TextBlock Style="{StaticResource SettingsDescriptionStyle}" Text="Downloaded media, external tools, and cookie files are kept when resetting app data." />
+                            <Button HorizontalAlignment="Left" Click="CleanReset_Click" Content="Reset DEV app data…" />
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
+            </Grid>
         </ScrollViewer>
-        </Grid>
-        </Grid>
     </Grid>
 </Page>

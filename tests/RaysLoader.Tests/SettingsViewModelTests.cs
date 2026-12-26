@@ -49,7 +49,9 @@ public sealed class SettingsViewModelTests
             settings,
             new BlockingUpdateService(blockCheck: false, blockDownload: false),
             new StubToolMaintenanceService(),
-            TestUpdateInstall.Create(new BlockingUpdateService(blockCheck: false, blockDownload: false)));
+            new FakeGalleryDl(() => string.Empty),
+            TestUpdateInstall.Create(new BlockingUpdateService(blockCheck: false, blockDownload: false)),
+            new ImmediateUiDispatcher());
 
         await viewModel.ResetForSetupAsync();
 
@@ -92,8 +94,178 @@ public sealed class SettingsViewModelTests
         Assert.Equal("Backend status check cancelled.", viewModel.ToolStatus);
     }
 
-    private static SettingsViewModel CreateViewModel(IUpdateService updates, IToolMaintenanceService? tools = null) =>
-        new(new StubSettingsService(), updates, tools ?? new StubToolMaintenanceService(), TestUpdateInstall.Create(updates));
+    [Fact]
+    public void GalleryDlShowsWhatIsAlreadyKnown()
+    {
+        using var unknown = CreateGalleryDlViewModel(new FakeGalleryDl(() => string.Empty));
+        using var known = CreateGalleryDlViewModel(new FakeGalleryDl(() => string.Empty) { LastSnapshot = GalleryDl("1.32.9"), LastMessage = "Known message" });
+
+        Assert.Equal("gallery-dl: Not checked", unknown.GalleryDlVersionText);
+        Assert.Equal("gallery-dl: 1.32.9", known.GalleryDlVersionText);
+        Assert.Contains("Managed by Ray's Loader", known.GalleryDlSourceText);
+        Assert.Equal("Known message", known.GalleryDlStatus);
+    }
+
+    [Fact]
+    public async Task GalleryDlCanBeCheckedAndUpdated()
+    {
+        var galleryDl = new FakeGalleryDl(() => string.Empty) { LastMessage = "Checked message" };
+        galleryDl.Check = _ => Task.FromResult(GalleryDl("1.32.9"));
+        galleryDl.Update = _ => Task.FromResult(new GalleryDlMaintenanceResult(GalleryDl("1.32.23"), true, "Updated message"));
+        using var viewModel = CreateGalleryDlViewModel(galleryDl);
+
+        await viewModel.CheckGalleryDlStatusCommand.ExecuteAsync(null);
+        Assert.Equal(("gallery-dl: 1.32.9", "Checked message"), (viewModel.GalleryDlVersionText, viewModel.GalleryDlStatus));
+
+        await viewModel.UpdateGalleryDlCommand.ExecuteAsync(null);
+        Assert.Equal(("gallery-dl: 1.32.23", "Updated message"), (viewModel.GalleryDlVersionText, viewModel.GalleryDlStatus));
+        Assert.False(viewModel.IsGalleryDlBusy);
+    }
+
+    [Fact]
+    public async Task AFailedGalleryDlUpdateSaysWhyAndCanBeRepeated()
+    {
+        var galleryDl = new FakeGalleryDl(() => string.Empty) { LastSnapshot = GalleryDl("1.32.9") };
+        galleryDl.Update = _ => throw new GalleryDlException("Reason and what to do");
+        using var viewModel = CreateGalleryDlViewModel(galleryDl);
+
+        await viewModel.UpdateGalleryDlCommand.ExecuteAsync(null);
+
+        Assert.Equal("Reason and what to do", viewModel.GalleryDlStatus);
+        Assert.Equal("gallery-dl: 1.32.9", viewModel.GalleryDlVersionText);
+        Assert.True(viewModel.UpdateGalleryDlCommand.CanExecute(null));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AGalleryDlUpdateCanBeCancelledAndDoesNotBlockYtDlp(bool byLeaving)
+    {
+        var galleryDl = new FakeGalleryDl(() => string.Empty);
+        galleryDl.Update = async token =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            throw new InvalidOperationException("Not reached.");
+        };
+        using var viewModel = CreateGalleryDlViewModel(galleryDl);
+        var update = viewModel.UpdateGalleryDlCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.IsGalleryDlBusy);
+        Assert.False(viewModel.CheckGalleryDlStatusCommand.CanExecute(null));
+        Assert.False(viewModel.IsToolBusy);
+        await viewModel.UpdateYtDlpCommand.ExecuteAsync(null);
+        Assert.Equal("yt-dlp: 2026.08.11.232958", viewModel.YtDlpVersionText);
+        if (byLeaving) viewModel.Dispose();
+        else viewModel.CancelGalleryDlOperationCommand.Execute(null);
+
+        await update.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(viewModel.IsGalleryDlBusy);
+        Assert.Contains("cancelled", viewModel.GalleryDlStatus);
+    }
+
+    [Fact]
+    public async Task ToolsAreAtRestBeforeTheirFolderIsRemoved()
+    {
+        var galleryDl = new FakeGalleryDl(() => string.Empty);
+        using var viewModel = CreateGalleryDlViewModel(galleryDl);
+
+        using (await viewModel.PauseGalleryDlAsync()) Assert.Equal(1, galleryDl.ActivePauses);
+
+        Assert.Equal(0, galleryDl.ActivePauses);
+    }
+
+    [Fact]
+    public void AGalleryDlUpdateFromElsewhereShowsOnTheUiThread()
+    {
+        var ui = new HeldUi();
+        var galleryDl = new FakeGalleryDl(() => string.Empty) { LastSnapshot = GalleryDl("1.32.9"), LastMessage = "Checking" };
+        using var viewModel = CreateGalleryDlViewModel(galleryDl, ui);
+        var changed = new List<string?>();
+        viewModel.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+
+        galleryDl.Publish(GalleryDl("1.32.23"), "Installed");
+
+        Assert.Empty(changed);
+        ui.RunPending();
+        Assert.Equal(("gallery-dl: 1.32.23", "Installed"), (viewModel.GalleryDlVersionText, viewModel.GalleryDlStatus));
+        Assert.Contains(nameof(SettingsViewModel.GalleryDlStatus), changed);
+        Assert.Contains(nameof(SettingsViewModel.GalleryDlVersionText), changed);
+    }
+
+    [Fact]
+    public void AGalleryDlUpdateThatEndsWhileTheSettingsOpenIsNotMissed()
+    {
+        var ui = new HeldUi();
+        var galleryDl = new FakeGalleryDl(() => string.Empty) { LastSnapshot = GalleryDl("1.32.9"), LastMessage = "Checking" };
+        galleryDl.ChangingAfterRead = () => galleryDl.Publish(GalleryDl("1.32.23"), "Installed");
+
+        using var viewModel = CreateGalleryDlViewModel(galleryDl, ui);
+        ui.RunPending();
+
+        Assert.Equal(("gallery-dl: 1.32.23", "Installed"), (viewModel.GalleryDlVersionText, viewModel.GalleryDlStatus));
+    }
+
+    [Fact]
+    public async Task AGalleryDlUpdateFromElsewhereLeavesAManualCheckAlone()
+    {
+        var ui = new HeldUi();
+        var answer = new TaskCompletionSource<GalleryDlSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var galleryDl = new FakeGalleryDl(() => string.Empty) { Check = _ => answer.Task };
+        using var viewModel = CreateGalleryDlViewModel(galleryDl, ui);
+        var check = viewModel.CheckGalleryDlStatusCommand.ExecuteAsync(null);
+        var started = viewModel.GalleryDlStatus;
+
+        galleryDl.Publish(GalleryDl("1.32.9"), "Checking");
+        ui.RunPending();
+
+        Assert.True(viewModel.IsGalleryDlBusy);
+        Assert.Equal(started, viewModel.GalleryDlStatus);
+
+        // The check shows the latest state itself, and later changes show again.
+        galleryDl.LastMessage = "Ready";
+        answer.SetResult(GalleryDl("1.32.9"));
+        await check.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(("gallery-dl: 1.32.9", "Ready"), (viewModel.GalleryDlVersionText, viewModel.GalleryDlStatus));
+
+        galleryDl.Publish(GalleryDl("1.32.23"), "Installed");
+        ui.RunPending();
+        Assert.Equal(("gallery-dl: 1.32.23", "Installed"), (viewModel.GalleryDlVersionText, viewModel.GalleryDlStatus));
+    }
+
+    [Fact]
+    public void ClosedSettingsIgnoreGalleryDlUpdates()
+    {
+        var ui = new HeldUi();
+        var galleryDl = new FakeGalleryDl(() => string.Empty) { LastMessage = "Checking" };
+        var viewModel = CreateGalleryDlViewModel(galleryDl, ui);
+        Assert.True(galleryDl.IsObserved);
+        // Already on its way to the UI thread when the page closes.
+        galleryDl.Publish(GalleryDl("1.32.23"), "Installed");
+
+        viewModel.Dispose();
+        ui.RunPending();
+
+        Assert.False(galleryDl.IsObserved);
+        Assert.Equal("Checking", viewModel.GalleryDlStatus);
+    }
+
+    [Fact]
+    public void AGalleryDlUpdateSurvivesAUiThatHasStopped()
+    {
+        var galleryDl = new FakeGalleryDl(() => string.Empty);
+        using var viewModel = CreateGalleryDlViewModel(galleryDl, new HeldUi { IsShutDown = true });
+        Assert.True(galleryDl.IsObserved);
+
+        galleryDl.Publish(GalleryDl("1.32.23"), "Installed");
+    }
+
+    private static GalleryDlSnapshot GalleryDl(string version) => new(version, @"C:\tools\gallery-dl.exe", "Managed by Ray's Loader", IsManaged: true);
+
+    private static SettingsViewModel CreateGalleryDlViewModel(FakeGalleryDl galleryDl, IUiDispatcher? ui = null) =>
+        CreateViewModel(new BlockingUpdateService(blockCheck: false, blockDownload: false), galleryDl: galleryDl, ui: ui);
+
+    private static SettingsViewModel CreateViewModel(IUpdateService updates, IToolMaintenanceService? tools = null, FakeGalleryDl? galleryDl = null, IUiDispatcher? ui = null) =>
+        new(new StubSettingsService(), updates, tools ?? new StubToolMaintenanceService(), galleryDl ?? new FakeGalleryDl(() => string.Empty), TestUpdateInstall.Create(updates), ui ?? new ImmediateUiDispatcher());
 
     private sealed class StubSettingsService : ISettingsService
     {

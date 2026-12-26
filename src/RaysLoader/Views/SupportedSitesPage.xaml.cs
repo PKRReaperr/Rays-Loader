@@ -20,6 +20,9 @@ public sealed partial class SupportedSitesPage : Page
 
     private async void SupportedSitesPage_Loaded(object sender, RoutedEventArgs e) => await ViewModel.LoadAsync();
 
+    private void Page_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        ContentPanel.Padding = new Thickness(AdaptiveLayout.IsCompact(XamlRoot) ? 24 : 32);
+
     private async void KnownIssue_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: SupportedSite site } || XamlRoot is null)
@@ -30,7 +33,10 @@ public sealed partial class SupportedSitesPage : Page
         var sourceName = string.Equals(site.SiteName, site.ExtractorName, StringComparison.OrdinalIgnoreCase)
             ? site.ExtractorName
             : $"{site.ExtractorName} ({site.SiteName})";
-        var details = new StackPanel { Spacing = 12, MaxWidth = 500 };
+        // A style resolves its brushes in the dialog's own theme. A brush read here would
+        // come from the application's theme, which can differ.
+        var resources = Application.Current.Resources;
+        var details = new StackPanel { Spacing = 16, MaxWidth = 560 };
         details.Children.Add(new InfoBar
         {
             IsOpen = true,
@@ -42,14 +48,13 @@ public sealed partial class SupportedSitesPage : Page
         details.Children.Add(new TextBlock
         {
             Text = $"Source: {sourceName}\nInstalled yt-dlp: {ViewModel.YtDlpVersion}",
-            TextWrapping = TextWrapping.Wrap,
+            Style = (Style)resources["RlBodyTextStyle"],
         });
         details.Children.Add(new TextBlock
         {
             Text = "yt-dlp's local extractor list does not include an issue number or first-discovered date. " +
                 "Related issue reports are opened oldest-first so you can find the original report, creation date, updates, and discussion.",
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            TextWrapping = TextWrapping.Wrap,
+            Style = (Style)resources["RlCaptionTextStyle"],
         });
 
         var dialog = new ContentDialog
@@ -62,6 +67,8 @@ public sealed partial class SupportedSitesPage : Page
             CloseButtonText = "Close",
             DefaultButton = ContentDialogButton.Primary,
         };
+        // Three buttons share the width, and the longest label does not fit in the stock maximum.
+        dialog.Resources["ContentDialogMaxWidth"] = 620d;
 
         var result = await dialog.ShowThemedAsync();
         var destination = result switch

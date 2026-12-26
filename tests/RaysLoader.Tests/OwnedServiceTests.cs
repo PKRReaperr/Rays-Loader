@@ -21,15 +21,20 @@ public sealed class OwnedServiceTests : IDisposable
         services.AddSingleton<IYtDlpService>(_ytDlp);
         services.AddSingleton<IUpdateService, StubUpdateService>();
         services.AddSingleton<IToolMaintenanceService, StubToolMaintenanceService>();
+        services.AddSingleton<IGalleryDlMaintenanceService>(new FakeGalleryDl(() => string.Empty));
         services.AddSingleton(provider => TestUpdateInstall.Create(provider.GetRequiredService<IUpdateService>()));
         services.AddSingleton<ISupportedSitesService>(_sites);
+        services.AddSingleton<IBunkrInspectionService, FakeBunkrInspections>();
+        services.AddScoped<IBunkrPreviewService, BunkrPreviewService>();
         services.AddScoped<AddDownloadViewModel>();
         services.AddScoped<SupportedSitesViewModel>();
         services.AddScoped(provider => new SettingsViewModel(
             provider.GetRequiredService<ISettingsService>(),
             provider.GetRequiredService<IUpdateService>(),
             provider.GetRequiredService<IToolMaintenanceService>(),
-            provider.GetRequiredService<UpdateInstallCoordinator>()));
+            provider.GetRequiredService<IGalleryDlMaintenanceService>(),
+            provider.GetRequiredService<UpdateInstallCoordinator>(),
+            new ImmediateUiDispatcher()));
         services.AddTransient<FailingView>();
         services.AddScoped<TrackedDisposable>();
         _services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
@@ -80,7 +85,7 @@ public sealed class OwnedServiceTests : IDisposable
     [Fact]
     public void ClosedDialogsAndPagesAreNotKeptAlive()
     {
-        // The coordinator outlives every settings page, so this also proves they unsubscribe.
+        // The coordinator and the gallery-dl service outlive every settings page, so this also proves they unsubscribe.
         _ = _services.GetRequiredService<UpdateInstallCoordinator>();
         var closed = Enumerable.Range(0, 20).SelectMany(_ => new[] { OpenAndClose<AddDownloadViewModel>(), OpenAndClose<SettingsViewModel>(), OpenAndClose<SupportedSitesViewModel>() }).ToArray();
 

@@ -75,7 +75,7 @@ public sealed partial class MainViewModel : ObservableObject
     private bool CanStartQueue() => QueuedCount > 0;
 
     /// <summary>
-    /// The one way a user stops every download, from the menu or the toolbar. It asks
+    /// The one way a user stops every download. It asks
     /// first when that setting is on, and only once however often it is activated. App
     /// code that has its own reason to stop downloads uses the queue directly.
     /// </summary>

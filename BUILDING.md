@@ -49,6 +49,8 @@ The app is published to `artifacts\publish\win-x64`. The script stages tools whe
 
 Only redistribute tool binaries obtained from official sources and comply with their licenses. The release scripts do not download executables.
 
+gallery-dl is never bundled, and the scripts do not copy it from a tools directory. The app installs and updates its own copy at runtime from the latest stable release of `mikf/gallery-dl` on Codeberg: `%LOCALAPPDATA%\RaysLoader\tools\gallery-dl.exe` for public builds and `%LOCALAPPDATA%\RaysLoaderDev\tools\gallery-dl.exe` for DEV builds. The names `gallery-dl.download`, `gallery-dl.candidate.exe`, and `gallery-dl.rollback.exe` in that folder are reserved for updates. App windows that share the folder take turns changing it. The tests use invented releases and never contact Codeberg.
+
 ## Build installer
 
 Install Inno Setup 6, then run:
@@ -83,4 +85,5 @@ Output: `artifacts\RaysLoader-Portable-win-x64.zip`.
 
 - If tools are not bundled, choose their paths on Settings > Tools. The app also checks `%LOCALAPPDATA%\RaysLoader\tools`, the legacy `%LOCALAPPDATA%\YtDlpGui\tools`, and `PATH`.
 - Clip downloads and post-processing require FFmpeg.
+- If Bunkr links report that gallery-dl could not be installed, the download engine settings show the reason and can try again. Without access to `codeberg.org`, put a `gallery-dl.exe` in a folder on `PATH`.
 - Delete or rename a corrupt `%LOCALAPPDATA%\RaysLoader\settings.json`; the app also backs up malformed settings automatically.

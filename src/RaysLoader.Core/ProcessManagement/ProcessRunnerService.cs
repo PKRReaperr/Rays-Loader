@@ -6,9 +6,20 @@ public sealed record ProcessRequest(
     string FileName,
     IReadOnlyList<string> Arguments,
     string? WorkingDirectory = null,
-    IReadOnlyDictionary<string, string?>? Environment = null);
+    IReadOnlyDictionary<string, string?>? Environment = null)
+{
+    /// <summary>
+    /// Null reads lines of any length. Otherwise a longer line is cut to this many characters and
+    /// reported as soon as it passes the limit, and the rest of it is read without being kept.
+    /// </summary>
+    public int? MaximumLineLength { get; init; }
+}
 
-public sealed record ProcessOutputLine(string Text, bool IsError, DateTimeOffset Timestamp);
+public sealed record ProcessOutputLine(string Text, bool IsError, DateTimeOffset Timestamp)
+{
+    public bool IsTruncated { get; init; }
+}
+
 public sealed record ProcessRunResult(int ExitCode, bool WasCancelled);
 
 public interface IProcessRunnerService
@@ -55,8 +66,8 @@ public sealed class ProcessRunnerService : IProcessRunnerService
         // Keep draining redirected pipes while cancellation tears down the process.
         // Cancelling these readers first can lose the final diagnostic lines or
         // surface a reader cancellation instead of the intended process result.
-        var stdoutTask = ReadStreamAsync(process.StandardOutput, false, onOutput, CancellationToken.None);
-        var stderrTask = ReadStreamAsync(process.StandardError, true, onOutput, CancellationToken.None);
+        var stdoutTask = ReadStreamAsync(process.StandardOutput, false, request.MaximumLineLength, onOutput, CancellationToken.None);
+        var stderrTask = ReadStreamAsync(process.StandardError, true, request.MaximumLineLength, onOutput, CancellationToken.None);
         var cancelled = false;
 
         try
@@ -110,13 +121,68 @@ public sealed class ProcessRunnerService : IProcessRunnerService
     private static async Task ReadStreamAsync(
         StreamReader reader,
         bool isError,
+        int? maximumLineLength,
         Func<ProcessOutputLine, ValueTask> onOutput,
         CancellationToken cancellationToken)
     {
+        if (maximumLineLength is { } maximum)
+        {
+            await ReadLimitedLinesAsync(reader, isError, maximum, onOutput, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
         {
             await onOutput(new ProcessOutputLine(line, isError, DateTimeOffset.Now)).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Splits lines as <see cref="StreamReader.ReadLineAsync()"/> does, but never holds more than the limit.</summary>
+    private static async Task ReadLimitedLinesAsync(
+        StreamReader reader,
+        bool isError,
+        int maximum,
+        Func<ProcessOutputLine, ValueTask> onOutput,
+        CancellationToken cancellationToken)
+    {
+        var buffer = new char[4096];
+        var line = new System.Text.StringBuilder();
+        var truncated = false;
+        var afterCarriageReturn = false;
+
+        ValueTask ReportAsync() =>
+            onOutput(new ProcessOutputLine(line.ToString(), isError, DateTimeOffset.Now) { IsTruncated = truncated });
+
+        int count;
+        while ((count = await reader.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            for (var index = 0; index < count; index++)
+            {
+                var character = buffer[index];
+                var completesLineEnding = afterCarriageReturn && character == '\n';
+                afterCarriageReturn = character == '\r';
+                if (completesLineEnding) continue;
+
+                if (character is '\r' or '\n')
+                {
+                    // A truncated line was already reported when it passed the limit.
+                    if (!truncated) await ReportAsync().ConfigureAwait(false);
+                    line.Clear();
+                    truncated = false;
+                }
+                else if (line.Length < maximum)
+                {
+                    line.Append(character);
+                }
+                else if (!truncated)
+                {
+                    truncated = true;
+                    await ReportAsync().ConfigureAwait(false);
+                }
+            }
+        }
+
+        if (line.Length > 0 && !truncated) await ReportAsync().ConfigureAwait(false);
     }
 
     private static void TryKillProcessTree(Process process)

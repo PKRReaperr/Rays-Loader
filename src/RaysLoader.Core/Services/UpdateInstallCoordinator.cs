@@ -27,10 +27,12 @@ public enum UpdateInstallState
 /// leaves the settings page. Use it from the UI thread.
 /// </summary>
 /// <param name="prepareAsync">Work to finish before the app closes, such as saving settings. Returns an error message to stop the installation, or null.</param>
+/// <param name="pauseToolsAsync">Stops work that must not start again before the app closes. It stays stopped unless the installer does not start, and disposing the result ends the pause.</param>
 public sealed partial class UpdateInstallCoordinator(
     IUpdateService updateService,
     IDownloadQueueService queue,
-    Func<CancellationToken, Task<string?>>? prepareAsync = null) : ObservableObject
+    Func<CancellationToken, Task<string?>>? prepareAsync = null,
+    Func<CancellationToken, Task<IDisposable>>? pauseToolsAsync = null) : ObservableObject
 {
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsPending))]
@@ -111,10 +113,12 @@ public sealed partial class UpdateInstallCoordinator(
     private async Task<bool> TryLaunchAsync(AppUpdate update, string installerPath, CancellationToken cancellationToken)
     {
         if (!queue.TryHoldForInstall()) return false;
+        IDisposable? pause = null;
         try
         {
             StatusMessage = "Installer verified. Starting the upgrade...";
             State = UpdateInstallState.Launching;
+            if (pauseToolsAsync is not null) pause = await pauseToolsAsync(cancellationToken);
             if (prepareAsync is not null && await prepareAsync(cancellationToken) is { } error) throw new IOException(error);
             // The app cannot find these files again after it closes. They go last, so that a
             // cancelled or failed preparation leaves stopped downloads able to continue.
@@ -130,6 +134,7 @@ public sealed partial class UpdateInstallCoordinator(
         }
         catch
         {
+            pause?.Dispose();
             queue.ReleaseHold();
             throw;
         }

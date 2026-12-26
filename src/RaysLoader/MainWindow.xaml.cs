@@ -2,8 +2,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using RaysLoader.ProcessManagement;
 using RaysLoader.Services;
@@ -25,12 +28,14 @@ public sealed partial class MainWindow : Window
     private readonly ISettingsService _settingsService;
     private readonly IUpdateService _updateService;
     private readonly IToolMaintenanceService _toolMaintenanceService;
+    private readonly IGalleryDlMaintenanceService _galleryDlMaintenanceService;
     private readonly IDownloadQueueService _downloadQueue;
     private readonly UpdateInstallCoordinator _updateInstall;
     private readonly CancellationTokenSource _lifetimeCancellation = new();
     private bool _startupFlowStarted;
     private bool _readyToClose;
     private bool _closeInProgress;
+    private bool _shortcutRunning;
 #if RAYSLOADER_DEV
     // Tells the DEV settings page which section the info bar's button should open.
     private bool _infoBarOffersAppUpdate;
@@ -44,6 +49,7 @@ public sealed partial class MainWindow : Window
         ISettingsService settingsService,
         IUpdateService updateService,
         IToolMaintenanceService toolMaintenanceService,
+        IGalleryDlMaintenanceService galleryDlMaintenanceService,
         IDownloadQueueService downloadQueue,
         UpdateInstallCoordinator updateInstall)
     {
@@ -52,6 +58,7 @@ public sealed partial class MainWindow : Window
         _settingsService = settingsService;
         _updateService = updateService;
         _toolMaintenanceService = toolMaintenanceService;
+        _galleryDlMaintenanceService = galleryDlMaintenanceService;
         _downloadQueue = downloadQueue;
         _updateInstall = updateInstall;
         viewModel.ConfirmStopAllAsync = ConfirmStopAllAsync;
@@ -65,7 +72,9 @@ public sealed partial class MainWindow : Window
         AppLogo.Source = new BitmapImage(new Uri(AppIdentity.LogoUri));
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarDragRegion);
-        AppNameText.Text = AppIdentity.DisplayName.ToUpperInvariant();
+        // The tallest caption buttons, which come closest to the height of the title bar.
+        if (AppWindowTitleBar.IsCustomizationSupported()) AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        AppNameText.Text = AppIdentity.DisplayName;
         VersionText.Text = VersionLabel();
         ApplyTheme(settingsService.Current.Theme);
         AccentPalette.Apply(settingsService.Current.AccentColor);
@@ -73,8 +82,10 @@ public sealed partial class MainWindow : Window
         if (AppIdentity.IsDevelopment)
         {
             DevelopmentBadge.Visibility = Visibility.Visible;
-            if (!AppIdentity.ApplicationUpdatesEnabled) AppUpdatesMenuItem.Text = "Download engine updates";
         }
+        // A local DEV build has no app updates to check for.
+        if (!AppIdentity.ApplicationUpdatesEnabled)
+            AppUpdatesSeparator.Visibility = AppUpdatesMenuItem.Visibility = Visibility.Collapsed;
 
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", AppIdentity.IconFileName));
         RestoreWindowPlacement(settingsService.Current);
@@ -106,6 +117,8 @@ public sealed partial class MainWindow : Window
 
     public async Task ShowAddDownloadAsync(string? initialUrl = null)
     {
+        // From another page, the sidebar has to follow.
+        if (ContentFrame.Content is not DownloadsPage) AllItem.IsChecked = true;
         ShowDownloads();
         if (ContentFrame.Content is DownloadsPage page) await page.ShowAddDialogAsync(initialUrl);
     }
@@ -144,11 +157,59 @@ public sealed partial class MainWindow : Window
 
     private async void AddDownload_Click(object sender, RoutedEventArgs e) => await ShowAddDownloadAsync();
     private async void PasteAndAdd_Click(object sender, RoutedEventArgs e) => await ShowAddDownloadAsync(await ClipboardTextAsync());
+
+    private async void AddDownload_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!CanUseShortcut()) return;
+        args.Handled = true;
+        await RunShortcutAsync(() => ShowAddDownloadAsync());
+    }
+
+    private async void PasteAndAdd_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        // A text field keeps its own paste.
+        if (!CanUseShortcut() || FocusManager.GetFocusedElement(RootGrid.XamlRoot) is TextBox or PasswordBox or RichEditBox) return;
+        args.Handled = true;
+        await RunShortcutAsync(async () => await ShowAddDownloadAsync(await ClipboardTextAsync()));
+    }
+
+    /// <summary>Only one dialog can be open, and a shortcut also works where an open dialog blocks the mouse.</summary>
+    private bool CanUseShortcut() =>
+        !_shortcutRunning && !_closeInProgress && RootGrid.XamlRoot is { } root
+        && !VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Any(popup => popup.Child is ContentDialog);
+
+    // A key that is held down repeats before the dialog is open.
+    private async Task RunShortcutAsync(Func<Task> action)
+    {
+        _shortcutRunning = true;
+        try { await action(); }
+        finally { _shortcutRunning = false; }
+    }
+
     private async void Exit_Click(object sender, RoutedEventArgs e) => await ExitAsync();
-    private void ShowDownloads_Click(object sender, RoutedEventArgs e) { AllItem.IsChecked = true; ShowDownloads(); }
-    private void ShowSettings_Click(object sender, RoutedEventArgs e) => ShowSettings();
-    private void ShowAbout_Click(object sender, RoutedEventArgs e) => ShowAbout();
-    private void ShowSupportedSites_Click(object sender, RoutedEventArgs e) => ShowSupportedSites();
+
+    /// <summary>Opens the folder that new downloads go to, and creates it first, as a download would.</summary>
+    private async void OpenDownloadFolder_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var folder = Directory.CreateDirectory(AppPaths.ResolveOutputDirectory(_settingsService.Current.DefaultOutputDirectory));
+            Process.Start(new ProcessStartInfo(folder.FullName) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or FormatException or Win32Exception)
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = RootGrid.XamlRoot,
+                Title = "The download folder could not be opened",
+                Content = new TextBlock { Text = $"{exception.Message}\n\nYou can choose another folder in Settings.", TextWrapping = TextWrapping.Wrap },
+                CloseButtonText = "Close",
+                DefaultButton = ContentDialogButton.Close,
+            };
+            await dialog.ShowThemedAsync();
+        }
+    }
+
     private async void GettingStarted_Click(object sender, RoutedEventArgs e) => await ShowOnboardingAsync();
     private async void ReportBug_Click(object sender, RoutedEventArgs e) => await OpenWebLinkAsync(AppLinks.BugReport);
     private async void SuggestFeature_Click(object sender, RoutedEventArgs e) => await OpenWebLinkAsync(AppLinks.FeatureRequest);
@@ -156,14 +217,6 @@ public sealed partial class MainWindow : Window
     private async void CheckForUpdates_Click(object sender, RoutedEventArgs e)
     {
         var page = ShowSettings();
-        if (!AppIdentity.ApplicationUpdatesEnabled)
-        {
-#if RAYSLOADER_DEV
-            // A local DEV build has no app updates; the menu item opens the engine instead.
-            page.ShowDownloadEngine();
-#endif
-            return;
-        }
 #if RAYSLOADER_DEV
         page.ShowAppUpdates();
 #endif
@@ -178,8 +231,6 @@ public sealed partial class MainWindow : Window
         else page.ShowDownloadEngine();
 #endif
     }
-    private void RetryAll_Click(object sender, RoutedEventArgs e) => ViewModel.RetryAllFailedCommand.Execute(null);
-    private void StopAll_Click(object sender, RoutedEventArgs e) => ViewModel.StopAllCommand.Execute(null);
 
     private async Task<bool> ConfirmStopAllAsync()
     {
@@ -229,6 +280,8 @@ public sealed partial class MainWindow : Window
         RootGrid.Loaded -= RootGrid_Loaded;
         RootGrid.XamlRoot.Changed += XamlRoot_Changed;
         if (!_settingsService.Current.HasCompletedOnboarding) await ShowOnboardingAsync();
+        // Not awaited, so that yt-dlp and the app update check never wait for it.
+        _ = UpdateGalleryDlAsync();
         if (_settingsService.Current.AutomaticallyUpdateYtDlp)
         {
             try
@@ -277,6 +330,23 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Installs or updates gallery-dl in the background. A problem shows in the settings and with the next Bunkr link, because nothing else needs it.</summary>
+    private async Task UpdateGalleryDlAsync()
+    {
+        try
+        {
+            await _galleryDlMaintenanceService.UpdateAtStartupAsync(_lifetimeCancellation.Token);
+        }
+        catch (OperationCanceledException) when (_lifetimeCancellation.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            // A background update must never take down the main window.
+            System.Diagnostics.Debug.WriteLine(exception);
+        }
+    }
+
     public async Task ShowOnboardingAsync()
     {
         var dialog = new OnboardingDialog(_settingsService) { XamlRoot = RootGrid.XamlRoot };
@@ -319,7 +389,10 @@ public sealed partial class MainWindow : Window
                 settingsPage.ViewModel.CancelActiveToolOperation();
                 settingsPage.ViewModel.CancelActiveUpdate();
             }
+            // Started before the downloads end, because one of them can be waiting for it.
+            var galleryDlAtRest = _galleryDlMaintenanceService.ShutDownAsync();
             var leftBehind = await _downloadQueue.ShutDownAsync();
+            await galleryDlAtRest;
             await _toolMaintenanceService.WaitForIdleAsync();
             if (AppIdentity.IsDevelopment) App.Services.GetRequiredService<SettingsAutoSaveService>().Dispose();
             else await SaveOnExitAsync();
@@ -490,9 +563,10 @@ public sealed partial class MainWindow : Window
     private void RootGrid_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var compact = AdaptiveLayout.IsCompact(e.NewSize.Width);
-        RailColumn.Width = new GridLength(compact ? 184 : 220);
-        // The rail shows the same counts, and the title bar has no room for both.
-        QueueStatusText.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        var railWidth = compact ? 192 : 240;
+        RailColumn.Width = new GridLength(railWidth);
+        // The menu starts where the page does.
+        BrandColumn.MinWidth = railWidth;
     }
 
     private static PixelRect ToPixelRect(RectInt32 rect) => new(rect.X, rect.Y, rect.Width, rect.Height);
@@ -538,7 +612,7 @@ public sealed partial class MainWindow : Window
         // Several DEV builds share a release number, so an installed one also shows its build version.
         if (AppIdentity.DevBuildVersion is { } devBuildVersion) return $"DEV {release}\n{devBuildVersion}";
         if (AppIdentity.IsDevelopment) return $"DEV {release}";
-        return version is null ? string.Empty : $"V{release}";
+        return version is null ? string.Empty : $"Version {release}";
     }
 
     private void RootGrid_ActualThemeChanged(FrameworkElement sender, object args) => ApplyCaptionButtonColors();
@@ -563,10 +637,19 @@ public sealed partial class MainWindow : Window
 
     private static async Task<string?> ClipboardTextAsync()
     {
-        var content = Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
-        return content.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.Text)
-            ? await content.GetTextAsync()
-            : null;
+        try
+        {
+            var content = Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
+            return content.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.Text)
+                ? await content.GetTextAsync()
+                : null;
+        }
+        catch (Exception exception)
+        {
+            // Another program can hold the clipboard. The link can still be pasted into the dialog.
+            System.Diagnostics.Debug.WriteLine(exception);
+            return null;
+        }
     }
 
     private static async Task OpenWebLinkAsync(string url) =>

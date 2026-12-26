@@ -15,7 +15,7 @@ public sealed class AddDownloadViewModelTests
 
         var viewModel = new AddDownloadViewModel(
             new StubYtDlpService(new MediaMetadata(string.Empty, string.Empty, string.Empty, null, false, false, [])),
-            settings);
+            settings, new FakeBunkrInspections(), new FakeBunkrPreviews());
 
         Assert.Equal("best", viewModel.VideoQuality);
         Assert.Contains(viewModel.VideoQuality, viewModel.VideoQualities);
@@ -29,7 +29,7 @@ public sealed class AddDownloadViewModelTests
     {
         var viewModel = new AddDownloadViewModel(
             new StubYtDlpService(new MediaMetadata(string.Empty, string.Empty, string.Empty, null, false, false, [])),
-            new StubSettingsService());
+            new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews());
         var changed = new List<string?>();
         viewModel.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 
@@ -57,7 +57,7 @@ public sealed class AddDownloadViewModelTests
         var folder = Path.Combine(Path.GetTempPath(), "RaysLoaderRememberTest");
         var viewModel = new AddDownloadViewModel(
             new StubYtDlpService(new MediaMetadata(string.Empty, string.Empty, string.Empty, null, false, false, [])),
-            settings)
+            settings, new FakeBunkrInspections(), new FakeBunkrPreviews())
         {
             OutputDirectory = folder,
             RememberOutputDirectory = true,
@@ -71,7 +71,7 @@ public sealed class AddDownloadViewModelTests
 
         var next = new AddDownloadViewModel(
             new StubYtDlpService(new MediaMetadata(string.Empty, string.Empty, string.Empty, null, false, false, [])),
-            settings);
+            settings, new FakeBunkrInspections(), new FakeBunkrPreviews());
         Assert.True(next.RememberOutputDirectory);
         Assert.Equal(settings.Current.DefaultOutputDirectory, next.OutputDirectory);
     }
@@ -83,7 +83,7 @@ public sealed class AddDownloadViewModelTests
         var original = settings.Current.DefaultOutputDirectory;
         var viewModel = new AddDownloadViewModel(
             new StubYtDlpService(new MediaMetadata(string.Empty, string.Empty, string.Empty, null, false, false, [])),
-            settings)
+            settings, new FakeBunkrInspections(), new FakeBunkrPreviews())
         {
             OutputDirectory = Path.Combine(Path.GetTempPath(), "RaysLoaderOneOff"),
         };
@@ -103,7 +103,7 @@ public sealed class AddDownloadViewModelTests
         var saved = settings.Current.DefaultOutputDirectory;
         var viewModel = new AddDownloadViewModel(
             new StubYtDlpService(new MediaMetadata(string.Empty, string.Empty, string.Empty, null, false, false, [])),
-            settings)
+            settings, new FakeBunkrInspections(), new FakeBunkrPreviews())
         {
             OutputDirectory = Path.Combine(Path.GetTempPath(), "RaysLoaderOneOff"),
             RememberOutputDirectory = false,
@@ -121,7 +121,7 @@ public sealed class AddDownloadViewModelTests
     {
         var viewModel = new AddDownloadViewModel(
             new StubYtDlpService(new MediaMetadata(string.Empty, string.Empty, string.Empty, null, false, false, [])),
-            new StubSettingsService());
+            new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews());
 
         Assert.Same(viewModel.ClipMethods[0], viewModel.SelectedClipMethod);
         Assert.Equal(ClipDownloadMethod.DownloadThenTrim, viewModel.SelectedClipMethod.Method);
@@ -132,7 +132,7 @@ public sealed class AddDownloadViewModelTests
     {
         var viewModel = new AddDownloadViewModel(
             new StubYtDlpService(new MediaMetadata(string.Empty, string.Empty, string.Empty, null, false, false, [])),
-            new StubSettingsService());
+            new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews());
 
         viewModel.IsVideoMode = false;
 
@@ -144,7 +144,7 @@ public sealed class AddDownloadViewModelTests
     {
         var viewModel = new AddDownloadViewModel(
             new StubYtDlpService(new MediaMetadata(string.Empty, string.Empty, string.Empty, null, false, false, [])),
-            new StubSettingsService())
+            new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews())
         {
             Urls = "https://example.test/one\nhttps://example.test/two\nhttps://example.test/one",
         };
@@ -160,7 +160,7 @@ public sealed class AddDownloadViewModelTests
     {
         var viewModel = new AddDownloadViewModel(
             new StubYtDlpService(new MediaMetadata(string.Empty, string.Empty, string.Empty, null, false, false, [])),
-            new StubSettingsService())
+            new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews())
         {
             Urls = "https://example.test/video",
         };
@@ -181,7 +181,7 @@ public sealed class AddDownloadViewModelTests
         settings.Current.DefaultOutputDirectory = string.Empty;
         var viewModel = new AddDownloadViewModel(
             new StubYtDlpService(new MediaMetadata(string.Empty, string.Empty, string.Empty, null, false, false, [])),
-            settings)
+            settings, new FakeBunkrInspections(), new FakeBunkrPreviews())
         {
             Urls = "https://example.test/video",
         };
@@ -205,7 +205,7 @@ public sealed class AddDownloadViewModelTests
             false,
             [],
             "ExampleSite");
-        var viewModel = new AddDownloadViewModel(new StubYtDlpService(metadata), new StubSettingsService())
+        var viewModel = new AddDownloadViewModel(new StubYtDlpService(metadata), new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews())
         {
             Urls = metadata.Url,
         };
@@ -226,7 +226,7 @@ public sealed class AddDownloadViewModelTests
     public async Task FineTuneValuesStayInsideTimelineAndDoNotCross()
     {
         var metadata = new MediaMetadata("https://example.test/video", "Test", string.Empty, 120, false, false, []);
-        var viewModel = new AddDownloadViewModel(new StubYtDlpService(metadata), new StubSettingsService())
+        var viewModel = new AddDownloadViewModel(new StubYtDlpService(metadata), new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews())
         {
             Urls = metadata.Url,
         };
@@ -250,7 +250,7 @@ public sealed class AddDownloadViewModelTests
         settings.Current.BrowserCookies = "edge";
         var viewModel = new AddDownloadViewModel(
             new StubYtDlpService(new MediaMetadata(string.Empty, string.Empty, string.Empty, null, false, false, [])),
-            settings)
+            settings, new FakeBunkrInspections(), new FakeBunkrPreviews())
         {
             Urls = "https://www.flickr.com/photos/example/123",
             SelectedAuthenticationMethod = AuthenticationOptions.FindMethod(AuthenticationMode.Browser),
@@ -272,7 +272,7 @@ public sealed class AddDownloadViewModelTests
         settings.Current.BrowserCookies = "firefox";
         var viewModel = new AddDownloadViewModel(
             new StubYtDlpService(new MediaMetadata(string.Empty, string.Empty, string.Empty, null, false, false, [])),
-            settings)
+            settings, new FakeBunkrInspections(), new FakeBunkrPreviews())
         {
             Urls = "https://www.youtube.com/watch?v=jNQXAC9IVRw",
         };
@@ -289,7 +289,7 @@ public sealed class AddDownloadViewModelTests
     [Fact]
     public async Task AuthenticationFailureOpensGuidedBrowserFlow()
     {
-        var viewModel = new AddDownloadViewModel(new AuthenticationFailureService(), new StubSettingsService())
+        var viewModel = new AddDownloadViewModel(new AuthenticationFailureService(), new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews())
         {
             Urls = "https://www.flickr.com/photos/example/123",
         };
@@ -314,7 +314,7 @@ public sealed class AddDownloadViewModelTests
             [],
             "ExampleSite");
         var service = new SignalingYtDlpService(metadata);
-        using var viewModel = new AddDownloadViewModel(service, new StubSettingsService())
+        using var viewModel = new AddDownloadViewModel(service, new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews())
         {
             Urls = metadata.Url,
         };
@@ -336,7 +336,7 @@ public sealed class AddDownloadViewModelTests
     [Fact]
     public async Task MultipleUrlsProduceSeparateMediaPreviews()
     {
-        using var viewModel = new AddDownloadViewModel(new PerUrlYtDlpService(), new StubSettingsService())
+        using var viewModel = new AddDownloadViewModel(new PerUrlYtDlpService(), new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews())
         {
             Urls = "https://example.test/one\nhttps://example.test/two",
         };
@@ -364,7 +364,7 @@ public sealed class AddDownloadViewModelTests
     {
         var service = new SignalingYtDlpService(new MediaMetadata(
             "https://example.test/one", "First", string.Empty, null, false, false, []));
-        using var viewModel = new AddDownloadViewModel(service, new StubSettingsService())
+        using var viewModel = new AddDownloadViewModel(service, new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews())
         {
             Urls = "https://example.test/one",
         };
@@ -384,7 +384,7 @@ public sealed class AddDownloadViewModelTests
     [Fact]
     public async Task FailedPreviewKeepsQueueActionsDisabled()
     {
-        using var viewModel = new AddDownloadViewModel(new AuthenticationFailureService(), new StubSettingsService())
+        using var viewModel = new AddDownloadViewModel(new AuthenticationFailureService(), new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews())
         {
             Urls = "https://example.test/private",
         };
@@ -401,7 +401,7 @@ public sealed class AddDownloadViewModelTests
     {
         var viewModel = new AddDownloadViewModel(
             new StubYtDlpService(new MediaMetadata(string.Empty, string.Empty, string.Empty, null, false, false, [])),
-            new StubSettingsService())
+            new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews())
         {
             Urls = "https://example.test/private",
             SelectedAuthenticationMethod = AuthenticationOptions.FindMethod(AuthenticationMode.CookiesFile),
@@ -419,7 +419,7 @@ public sealed class AddDownloadViewModelTests
         var service = new RecordingYtDlpService(request => Single(request.Url) with { IsPlaylist = request.DownloadPlaylist });
         var settings = new StubSettingsService();
         settings.Current.DownloadPlaylists = true;
-        using var viewModel = new AddDownloadViewModel(service, settings) { Urls = "https://example.test/watch?v=one&list=two" };
+        using var viewModel = new AddDownloadViewModel(service, settings, new FakeBunkrInspections(), new FakeBunkrPreviews()) { Urls = "https://example.test/watch?v=one&list=two" };
         await viewModel.AnalyzeCommand.ExecuteAsync(null);
         Assert.Equal("Playlist", Assert.Single(viewModel.Previews).Message);
         Assert.False(viewModel.CanSelectClip);
@@ -446,7 +446,7 @@ public sealed class AddDownloadViewModelTests
         var settings = new StubSettingsService();
         settings.Current.Proxy = setting;
         settings.Current.AdditionalArguments = global;
-        using var viewModel = new AddDownloadViewModel(service, settings) { Urls = "https://example.test/watch" };
+        using var viewModel = new AddDownloadViewModel(service, settings, new FakeBunkrInspections(), new FakeBunkrPreviews()) { Urls = "https://example.test/watch" };
         await viewModel.AnalyzeCommand.ExecuteAsync(null);
         Assert.True(viewModel.CanQueue);
 
@@ -475,7 +475,7 @@ public sealed class AddDownloadViewModelTests
         var service = new RecordingYtDlpService(item => Single(item.Url));
         var settings = new StubSettingsService();
         settings.Current.Proxy = "http://setting:1";
-        using var viewModel = new AddDownloadViewModel(service, settings) { Urls = "https://example.test/watch" };
+        using var viewModel = new AddDownloadViewModel(service, settings, new FakeBunkrInspections(), new FakeBunkrPreviews()) { Urls = "https://example.test/watch" };
         await viewModel.AnalyzeCommand.ExecuteAsync(null);
 
         viewModel.AdditionalArguments = request;
@@ -492,7 +492,7 @@ public sealed class AddDownloadViewModelTests
         var slow = new TaskCompletionSource<MediaMetadata>(TaskCreationOptions.RunContinuationsAsynchronously);
         // Ignores cancellation, like a result that was already on its way back.
         var service = new RecordingYtDlpService(item => Single(item.Url) with { Title = "New" }, first: slow.Task);
-        using var viewModel = new AddDownloadViewModel(service, new StubSettingsService()) { Urls = "https://example.test/watch" };
+        using var viewModel = new AddDownloadViewModel(service, new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews()) { Urls = "https://example.test/watch" };
         var superseded = viewModel.AnalyzeCommand.ExecuteAsync(null);
         await WaitUntilAsync(() => service.Requests.Count == 1);
 
@@ -509,7 +509,7 @@ public sealed class AddDownloadViewModelTests
     public void ChangingTheProxyWithoutALinkDoesNothing()
     {
         var service = new RecordingYtDlpService(item => Single(item.Url));
-        using var viewModel = new AddDownloadViewModel(service, new StubSettingsService());
+        using var viewModel = new AddDownloadViewModel(service, new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews());
 
         viewModel.AdditionalArguments = "--proxy=";
 
@@ -521,7 +521,7 @@ public sealed class AddDownloadViewModelTests
     public void ChangingThePlaylistPreferenceWithoutALinkDoesNothing()
     {
         var service = new RecordingYtDlpService(request => Single(request.Url));
-        using var viewModel = new AddDownloadViewModel(service, new StubSettingsService());
+        using var viewModel = new AddDownloadViewModel(service, new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews());
 
         viewModel.DownloadPlaylist = !viewModel.DownloadPlaylist;
 
@@ -537,7 +537,7 @@ public sealed class AddDownloadViewModelTests
             request => Single(request.Url) with { Title = "New" },
             // Ignores cancellation, like a result that was already on its way back.
             first: slow.Task);
-        using var viewModel = new AddDownloadViewModel(service, new StubSettingsService()) { Urls = "https://example.test/watch?v=one&list=two" };
+        using var viewModel = new AddDownloadViewModel(service, new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews()) { Urls = "https://example.test/watch?v=one&list=two" };
         var superseded = viewModel.AnalyzeCommand.ExecuteAsync(null);
         await WaitUntilAsync(() => service.Requests.Count == 1);
 
@@ -555,7 +555,7 @@ public sealed class AddDownloadViewModelTests
     public async Task AutomaticAndManualAnalysisSendTheSameRequest()
     {
         var service = new RecordingYtDlpService(request => Single(request.Url));
-        using var viewModel = new AddDownloadViewModel(service, new StubSettingsService()) { Urls = "https://example.test/video" };
+        using var viewModel = new AddDownloadViewModel(service, new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews()) { Urls = "https://example.test/video" };
         await WaitUntilAsync(() => viewModel.CanQueue);
 
         await viewModel.AnalyzeCommand.ExecuteAsync(null);
@@ -603,7 +603,7 @@ public sealed class AddDownloadViewModelTests
     public async Task PlaylistsNeverInheritAnExactFormat()
     {
         var service = new RecordingYtDlpService(request => Single(request.Url) with { IsPlaylist = true });
-        using var viewModel = new AddDownloadViewModel(service, new StubSettingsService()) { Urls = "https://example.test/playlist" };
+        using var viewModel = new AddDownloadViewModel(service, new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews()) { Urls = "https://example.test/playlist" };
         await viewModel.AnalyzeCommand.ExecuteAsync(null);
 
         viewModel.SelectedFormat = VideoFormat;
@@ -657,7 +657,7 @@ public sealed class AddDownloadViewModelTests
     public async Task ClosingDuringAnalysisCancelsItAndIgnoresLaterInput()
     {
         var service = new SignalingYtDlpService(Single("https://example.test/one"));
-        var viewModel = new AddDownloadViewModel(service, new StubSettingsService()) { Urls = "https://example.test/one" };
+        var viewModel = new AddDownloadViewModel(service, new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews()) { Urls = "https://example.test/one" };
         var analysis = viewModel.AnalyzeCommand.ExecuteAsync(null);
         await service.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
 
@@ -680,7 +680,7 @@ public sealed class AddDownloadViewModelTests
 
     private static async Task<AddDownloadViewModel> AnalyzedAsync(string urls)
     {
-        var viewModel = new AddDownloadViewModel(new RecordingYtDlpService(request => Single(request.Url)), new StubSettingsService()) { Urls = urls };
+        var viewModel = new AddDownloadViewModel(new RecordingYtDlpService(request => Single(request.Url)), new StubSettingsService(), new FakeBunkrInspections(), new FakeBunkrPreviews()) { Urls = urls };
         await viewModel.AnalyzeCommand.ExecuteAsync(null);
         return viewModel;
     }

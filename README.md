@@ -51,11 +51,13 @@ dotnet run --project src\RaysLoader\RaysLoader.csproj -c Debug -p:Platform=x64
 
 For release builds, the installer, portable archive, tool layout, and troubleshooting, see [BUILDING.md](BUILDING.md).
 
+Bunkr links use [gallery-dl](https://codeberg.org/mikf/gallery-dl), which is not part of the installer. Ray's Loader downloads the latest stable Windows release from the official Codeberg project when it starts, or when the first Bunkr link needs it, and verifies its SHA-256 checksum and version before using it. Turn off **Keep gallery-dl updated when Ray's Loader starts** in the download engine settings to update it only by hand. A missing copy is then installed only when a Bunkr link needs it. The managed copy is in the `tools` folder of the app data. A gallery-dl that you installed yourself, for example with Scoop, is used while there is no managed copy, or while a failed update of it cannot be repaired, and is never changed.
+
 Settings are stored in `%LOCALAPPDATA%\RaysLoader`. Portable builds deliberately use the same per-user location so they also work from read-only folders.
 
 ## Reset or uninstall
 
-Open **Settings > Troubleshooting** to reset settings, managed yt-dlp/FFmpeg tools, updater files, diagnostics, or legacy app data. Ray's Loader never removes downloaded media, user-selected external tools, or cookie files.
+Open **Settings > Troubleshooting** to reset settings, managed yt-dlp/gallery-dl/FFmpeg tools, updater files, diagnostics, or legacy app data. Ray's Loader never removes downloaded media, user-selected external tools, or cookie files.
 
 To uninstall, use **Uninstall Ray's Loader** in the Troubleshooting section or Windows Installed apps. The uninstaller asks whether to keep app data for a normal reinstall or remove settings, managed tools, updater files, and logs for a clean reinstall. Silent uninstalls preserve per-user app data by default.
 

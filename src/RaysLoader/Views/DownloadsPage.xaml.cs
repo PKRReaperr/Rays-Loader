@@ -33,7 +33,8 @@ public sealed partial class DownloadsPage : Page
         // Closing the dialog, or failing to open it, also ends its analysis.
         using var viewModel = OwnedService<AddDownloadViewModel>.Create(App.Services);
         if (!string.IsNullOrWhiteSpace(initialUrl)) viewModel.Value.Urls = initialUrl;
-        var dialog = new AddDownloadDialog(viewModel.Value, _queue) { XamlRoot = XamlRoot };
+        // The window's root, because a page that was opened for this dialog has none until it has loaded.
+        var dialog = new AddDownloadDialog(viewModel.Value, _queue) { XamlRoot = App.MainWindow.Content.XamlRoot };
         await dialog.ShowThemedAsync();
     }
 
@@ -63,16 +64,14 @@ public sealed partial class DownloadsPage : Page
 
     /// <summary>
     /// Switches between the wide and compact layouts. The compact layout gives the
-    /// table the room: tighter padding, no counters (the rail shows the same counts),
-    /// and no thumbnail or format column.
+    /// table the room: tighter padding, no thumbnails, and a narrower status.
     /// </summary>
     private void ApplyLayout()
     {
         var compact = AdaptiveLayout.IsCompact(XamlRoot);
         if (_compact == compact) return;
         _compact = compact;
-        ContentGrid.Padding = compact ? new Thickness(24, 24, 24, 22) : new Thickness(36, 30, 36, 28);
-        Counters.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        ContentGrid.Padding = new Thickness(compact ? 24 : 32);
         ((DownloadTableColumns)Resources["TableColumns"]).Apply(compact);
         FitTableToViewport();
     }
@@ -95,7 +94,7 @@ public sealed partial class DownloadsPage : Page
     {
         if (sender is not Button button || button.Tag is not DownloadTask task) return;
         var menu = new MenuFlyout();
-        AddMenuItem(menu, "View log", "\uE8A5", () => ViewModel.ShowLogCommand.Execute(task));
+        AddMenuItem(menu, "View log", "\uE756", () => ViewModel.ShowLogCommand.Execute(task));
         if (task.CanOpenFile) AddMenuItem(menu, "Open file", "\uE8E5", () => ViewModel.OpenFileCommand.Execute(task));
         AddMenuItem(menu, "Open containing folder", "\uE8B7", () => ViewModel.OpenFolderCommand.Execute(task));
         menu.Items.Add(new MenuFlyoutSeparator());

@@ -85,7 +85,7 @@ public sealed partial class YtDlpService(
         EnsureToolExists(tools.YtDlp, "yt-dlp");
         if ((task.Request.Mode is not DownloadMode.VideoOnly || task.Request.Trim.Enabled) && !File.Exists(tools.Ffmpeg))
         {
-            throw new MissingToolException("FFmpeg was not found. Open Settings > Tools and validate or select FFmpeg.");
+            throw new MissingToolException("FFmpeg was not found. Open Settings and validate or select FFmpeg.");
         }
 
         if (!task.Request.Trim.Enabled)
@@ -693,7 +693,7 @@ public sealed partial class YtDlpService(
     {
         if (!File.Exists(path))
         {
-            throw new MissingToolException($"{displayName} was not found. Open Settings > Tools to select or install it.");
+            throw new MissingToolException($"{displayName} was not found. Open Settings to select or install it.");
         }
     }
 

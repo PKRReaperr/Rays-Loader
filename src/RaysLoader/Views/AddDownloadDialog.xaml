@@ -5,494 +5,676 @@
     xmlns:controls="using:RaysLoader.Controls"
     xmlns:models="using:RaysLoader.Models"
     xmlns:viewmodels="using:RaysLoader.ViewModels"
-    PrimaryButtonText="ADD &amp; START QUEUE"
-    SecondaryButtonText="ADD TO QUEUE"
-    CloseButtonText="CANCEL"
+    xmlns:views="using:RaysLoader.Views"
+    Style="{StaticResource RlDialogStyle}"
+    PrimaryButtonText="Add and start queue"
+    SecondaryButtonText="Add to queue"
+    CloseButtonText="Cancel"
     DefaultButton="None"
     KeyDown="Dialog_KeyDown"
-    PrimaryButtonStyle="{StaticResource RlBoxDialogAccentButtonStyle}"
-    SecondaryButtonStyle="{StaticResource RlBoxDialogButtonStyle}"
-    CloseButtonStyle="{StaticResource RlBoxDialogButtonStyle}"
+    PreviewKeyDown="Dialog_PreviewKeyDown"
+    PrimaryButtonStyle="{StaticResource AccentButtonStyle}"
     IsPrimaryButtonEnabled="{Binding CanQueue}"
     IsSecondaryButtonEnabled="{Binding CanQueue}"
     PrimaryButtonClick="PrimaryButton_Click"
-    SecondaryButtonClick="SecondaryButton_Click">
+    SecondaryButtonClick="SecondaryButton_Click"
+    AutomationProperties.Name="Add download">
     <ContentDialog.Resources>
         <x:Double x:Key="ContentDialogMaxWidth">960</x:Double>
-        <Style x:Key="SectionNumberStyle" TargetType="TextBlock" BasedOn="{StaticResource RlLabelTextStyle}">
-            <Setter Property="Foreground" Value="{ThemeResource RlAccentTextBrush}" />
+        <views:SentenceCaseConverter x:Key="SentenceCaseConverter" />
+
+        <!-- The name of one item, below the section headings. -->
+        <Style x:Key="ItemTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource RlSectionTitleTextStyle}">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="LineHeight" Value="20" />
         </Style>
-        <Style x:Key="SectionNameStyle" TargetType="TextBlock" BasedOn="{StaticResource RlLabelTextStyle}">
-            <Setter Property="Foreground" Value="{ThemeResource RlTextBrush}" />
+
+        <!-- One panel holds a header and its body, so that the corners belong to the panel alone. -->
+        <Style x:Key="CardStyle" TargetType="Border" BasedOn="{StaticResource RlPanelStyle}">
+            <Setter Property="Padding" Value="0" />
         </Style>
-        <Style x:Key="SectionRuleStyle" TargetType="Border">
-            <Setter Property="Height" Value="1" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Background" Value="{ThemeResource RlRuleBrush}" />
+        <Style x:Key="CardHeaderStyle" TargetType="ToggleButton" BasedOn="{StaticResource RlBoxDisclosureStyle}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="FocusVisualMargin" Value="0" />
         </Style>
-        <Style x:Key="OptionComboStyle" TargetType="ComboBox" BasedOn="{StaticResource RlBoxComboBoxStyle}">
-            <Setter Property="Width" Value="200" />
+        <Style x:Key="CardBodyStyle" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{ThemeResource RlRuleBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="Padding" Value="16" />
         </Style>
+
+        <DataTemplate x:Key="FormatNameItemTemplate">
+            <TextBlock Text="{Binding Converter={StaticResource UppercaseConverter}}" />
+        </DataTemplate>
+        <DataTemplate x:Key="QualityItemTemplate">
+            <TextBlock Text="{Binding Converter={StaticResource SentenceCaseConverter}}" />
+        </DataTemplate>
         <DataTemplate x:Key="FormatItemTemplate" x:DataType="models:MediaFormat">
-            <TextBlock Text="{x:Bind Id, Converter={StaticResource UppercaseConverter}}" />
+            <TextBlock Text="{x:Bind Id}" />
         </DataTemplate>
         <DataTemplate x:Key="ClipMethodItemTemplate" x:DataType="viewmodels:ClipDownloadMethodOption">
-            <TextBlock Text="{x:Bind Label, Converter={StaticResource UppercaseConverter}}" />
+            <TextBlock Text="{x:Bind Label}" />
+        </DataTemplate>
+        <DataTemplate x:Key="AuthenticationMethodItemTemplate" x:DataType="models:AuthenticationMethodOption">
+            <TextBlock Text="{x:Bind Label}" />
+        </DataTemplate>
+        <DataTemplate x:Key="BrowserItemTemplate" x:DataType="models:BrowserCookieOption">
+            <TextBlock Text="{x:Bind Label}" />
+        </DataTemplate>
+        <Style x:Key="OptionComboStyle" TargetType="ComboBox" BasedOn="{StaticResource RlBoxComboBoxStyle}">
+            <Setter Property="Width" Value="200" />
+            <Setter Property="ItemTemplate" Value="{StaticResource FormatNameItemTemplate}" />
+        </Style>
+
+        <!-- One Bunkr link: an album with its actions, a single file, or a link that cannot be used. -->
+        <DataTemplate x:Key="BunkrSourceTemplate" x:DataType="viewmodels:BunkrSourceViewModel">
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel>
+                    <ToggleButton
+                        Style="{StaticResource CardHeaderStyle}"
+                        IsChecked="{x:Bind IsExpanded, Mode=TwoWay}"
+                        Visibility="{x:Bind IsAlbum, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        AutomationProperties.Name="{x:Bind Title, Mode=OneWay}">
+                        <TextBlock MaxLines="1" Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                    </ToggleButton>
+                    <StackPanel Visibility="{x:Bind IsExpanded, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <!-- Only an album has a header to be separated from. -->
+                        <Border Height="1" Background="{ThemeResource RlRuleBrush}" Visibility="{x:Bind IsAlbum, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <StackPanel Padding="16" Spacing="12">
+                            <!-- What was listed. The two ways to use an album are beside all of it, so that both are in view in a low window. -->
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="12">
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Style="{StaticResource RlLabelTextStyle}" Text="{x:Bind KindText, Converter={StaticResource SentenceCaseConverter}}" />
+                                        <TextBlock Grid.Column="1" Style="{StaticResource RlMonoTextStyle}" Text="{x:Bind Address}" ToolTipService.ToolTip="{x:Bind Address}" />
+                                    </Grid>
+
+                                    <Grid ColumnSpacing="16" Visibility="{x:Bind HasFile, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="124" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Height="70" Background="{ThemeResource RlSurfaceBrush}" CornerRadius="{StaticResource ControlCornerRadius}">
+                                            <Grid>
+                                                <FontIcon
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    FontSize="24"
+                                                    Foreground="{ThemeResource RlTextMutedBrush}"
+                                                    Glyph="{x:Bind File.Item.Kind, Mode=OneWay, Converter={StaticResource BunkrMediaKindToGlyphConverter}}" />
+                                                <Image Source="{x:Bind File.Image, Mode=OneWay, Converter={StaticResource PreviewImageConverter}}" Stretch="UniformToFill" />
+                                            </Grid>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                                            <TextBlock Style="{StaticResource ItemTitleStyle}" MaxLines="2" Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Style="{StaticResource RlMonoTextStyle}" Text="{x:Bind File.Detail, Mode=OneWay}" />
+                                            <TextBlock Style="{StaticResource RlCaptionTextStyle}" Foreground="{ThemeResource RlDangerBrush}" Text="{x:Bind File.Problem, Mode=OneWay}" Visibility="{x:Bind File.Problem, Mode=OneWay, Converter={StaticResource StringPresenceToVisibilityConverter}}" />
+                                        </StackPanel>
+                                        <ToggleButton
+                                            Grid.Column="2"
+                                            Style="{StaticResource RlBoxToggleStyle}"
+                                            VerticalAlignment="Center"
+                                            Content="Include"
+                                            IsChecked="{x:Bind File.IsSelected, Mode=TwoWay}"
+                                            IsEnabled="{x:Bind File.CanSelect, Mode=OneWay}"
+                                            AutomationProperties.Name="{x:Bind File.AccessibleName, Mode=OneWay}" />
+                                    </Grid>
+
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Style="{StaticResource RlCaptionTextStyle}" Foreground="{ThemeResource RlTextBrush}" Text="{x:Bind Summary, Mode=OneWay}" Visibility="{x:Bind Summary, Mode=OneWay, Converter={StaticResource StringPresenceToVisibilityConverter}}" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <ProgressRing Width="16" Height="16" Margin="0,2,8,0" VerticalAlignment="Top" IsActive="{x:Bind ShowsLoading, Mode=OneWay}" Visibility="{x:Bind ShowsLoading, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                            <FontIcon Margin="0,2,8,0" VerticalAlignment="Top" FontSize="16" Foreground="{ThemeResource RlDangerBrush}" Glyph="&#xEA39;" Visibility="{x:Bind ShowsProblem, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                            <TextBlock Grid.Column="1" Style="{StaticResource RlCaptionTextStyle}" Text="{x:Bind Message, Mode=OneWay}" AutomationProperties.LiveSetting="Polite" />
+                                        </Grid>
+                                        <TextBlock Style="{StaticResource RlCaptionTextStyle}" Foreground="{ThemeResource RlAccentTextBrush}" Text="{x:Bind Notice, Mode=OneWay}" Visibility="{x:Bind Notice, Mode=OneWay, Converter={StaticResource StringPresenceToVisibilityConverter}}" AutomationProperties.LiveSetting="Polite" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="8" Visibility="{x:Bind IsAlbum, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <Button
+                                        Style="{StaticResource RlBoxButtonStyle}"
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Left"
+                                        IsEnabled="{x:Bind CanQuickDownload, Mode=OneWay}"
+                                        Tag="{x:Bind}"
+                                        Click="QuickDownload_Click"
+                                        ToolTipService.ToolTip="Add every file of this album that can be downloaded, and start them now"
+                                        AutomationProperties.Name="{x:Bind QuickText, Mode=OneWay, Converter={StaticResource SentenceCaseConverter}}">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon FontSize="16" Glyph="&#xE896;" />
+                                            <TextBlock Text="{x:Bind QuickText, Mode=OneWay, Converter={StaticResource SentenceCaseConverter}}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button
+                                        Style="{StaticResource RlBoxButtonStyle}"
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Left"
+                                        IsEnabled="{x:Bind CanChooseFiles, Mode=OneWay}"
+                                        Tag="{x:Bind}"
+                                        Click="ChooseFiles_Click"
+                                        AutomationProperties.Name="Choose files">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon FontSize="16" Glyph="&#xE762;" />
+                                            <TextBlock Text="Choose files" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Style="{StaticResource RlBoxButtonStyle}" Content="Use listed files" Command="{x:Bind AcceptPartialCommand}" Visibility="{x:Bind NeedsConsent, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" ToolTipService.ToolTip="Go on with the files that are listed, although some are missing" AutomationProperties.Name="Use only the listed files" />
+                                <Button Style="{StaticResource RlBoxButtonStyle}" Content="Stop reading" Command="{x:Bind CancelCommand}" Visibility="{x:Bind CanCancel, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.Name="Stop reading this link" />
+                                <Button Style="{StaticResource RlBoxButtonStyle}" Content="{x:Bind RetryText, Mode=OneWay, Converter={StaticResource SentenceCaseConverter}}" Command="{x:Bind RetryCommand}" Visibility="{x:Bind CanRetry, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" ToolTipService.ToolTip="Read this link again" />
+                                <Button Style="{StaticResource RlBoxButtonStyle}" Content="Remove" Tag="{x:Bind}" Click="RemoveSource_Click" ToolTipService.ToolTip="Take this link out of the list" AutomationProperties.Name="Remove this link" />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
         </DataTemplate>
     </ContentDialog.Resources>
 
+    <!-- The picker has the album as its heading, and needs the height for its tiles. -->
     <ContentDialog.Title>
-        <StackPanel Spacing="6">
-            <TextBlock Style="{StaticResource SectionNumberStyle}" Text="// NEW DOWNLOAD" />
-            <TextBlock Style="{StaticResource RlTitleTextStyle}" Text="Add download" />
-        </StackPanel>
+        <TextBlock
+            Style="{StaticResource RlTitleTextStyle}"
+            Text="Add download"
+            Visibility="{Binding IsChoosingFiles, Converter={StaticResource InverseBooleanToVisibilityConverter}}"
+            AutomationProperties.HeadingLevel="Level1" />
     </ContentDialog.Title>
 
-    <ScrollViewer
-        x:Name="OptionsScrollViewer"
-        MaxHeight="620"
-        VerticalScrollBarVisibility="Auto"
-        HorizontalScrollBarVisibility="Disabled">
-        <StackPanel
-            x:Name="ContentPanel"
-            Width="840"
-            Spacing="14"
-            Padding="0,0,12,4"
-            Loaded="ContentPanel_Loaded"
-            Unloaded="ContentPanel_Unloaded">
-            <InfoBar
-                IsOpen="{Binding ErrorMessage, Converter={StaticResource StringPresenceConverter}}"
-                IsClosable="False"
-                Severity="Error"
-                Message="{Binding ErrorMessage}" />
+    <Grid x:Name="Layout" Width="840" HorizontalAlignment="Left" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
-            <!-- 01 Source -->
-            <Grid ColumnSpacing="10">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource SectionNumberStyle}" Text="01" />
-                <TextBlock Grid.Column="1" Style="{StaticResource SectionNameStyle}" Text="SOURCE" />
-                <Border Grid.Column="2" Style="{StaticResource SectionRuleStyle}" />
-            </Grid>
+        <!-- Above and below what scrolls, because the buttons of the dialog can be used from anywhere. -->
+        <InfoBar
+            IsOpen="{Binding ErrorMessage, Converter={StaticResource StringPresenceConverter}}"
+            IsClosable="False"
+            Severity="Error"
+            Message="{Binding ErrorMessage}" />
 
-            <StackPanel Spacing="8">
-                <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBox
-                        Style="{StaticResource RlBoxTextBoxStyle}"
-                        Text="{Binding Urls, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        PlaceholderText="Paste one or more URLs, one per line"
-                        AcceptsReturn="True"
-                        MinHeight="64"
-                        AutomationProperties.Name="Media URLs">
-                        <TextBox.Header><TextBlock Text="Media URL" /></TextBox.Header>
-                    </TextBox>
-                    <Button
-                        Grid.Column="1"
-                        Style="{StaticResource RlBoxButtonStyle}"
-                        VerticalAlignment="Bottom"
-                        MinHeight="64"
-                        Click="Paste_Click"
-                        AutomationProperties.Name="Paste from clipboard">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <FontIcon FontSize="14" Glyph="&#xE77F;" />
-                            <TextBlock Text="PASTE" />
+        <ScrollViewer
+            x:Name="OptionsScrollViewer"
+            Grid.Row="1"
+            Visibility="{Binding IsChoosingFiles, Converter={StaticResource InverseBooleanToVisibilityConverter}}"
+            MaxHeight="620"
+            VerticalScrollBarVisibility="Auto"
+            HorizontalScrollBarVisibility="Disabled">
+            <StackPanel
+                x:Name="ContentPanel"
+                Width="840"
+                Spacing="24"
+                Padding="0,0,12,4"
+                Loaded="ContentPanel_Loaded"
+                Unloaded="ContentPanel_Unloaded">
+                <!-- Source -->
+                <StackPanel Spacing="12">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource RlSectionTitleTextStyle}" Text="Media links" AutomationProperties.HeadingLevel="Level2" />
+                        <HyperlinkButton
+                            Grid.Column="1"
+                            Padding="0"
+                            VerticalAlignment="Center"
+                            FontSize="14"
+                            Content="Browse supported sites"
+                            NavigateUri="https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md" />
+                    </Grid>
+
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox
+                            x:Name="UrlBox"
+                            Style="{StaticResource RlBoxTextBoxStyle}"
+                            Text="{Binding Urls, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            PlaceholderText="Paste one or more URLs, one per line"
+                            AcceptsReturn="True"
+                            MinHeight="80"
+                            AutomationProperties.Name="Media URLs" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Top" Spacing="8">
+                            <Button
+                                Style="{StaticResource RlBoxButtonStyle}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Click="Paste_Click"
+                                AutomationProperties.Name="Paste from clipboard">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon FontSize="16" Glyph="&#xE77F;" />
+                                    <TextBlock Text="Paste" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                Style="{StaticResource RlBoxButtonStyle}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Command="{Binding AnalyzeCommand}"
+                                ToolTipService.ToolTip="Read every link again"
+                                AutomationProperties.Name="Analyze every link again">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon FontSize="16" Glyph="&#xE72C;" />
+                                    <TextBlock Text="Analyze" />
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
-                    </Button>
-                </Grid>
+                    </Grid>
 
-                <Grid ColumnSpacing="10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <ProgressRing Width="14" Height="14" IsActive="{Binding IsBusy}" Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                    <TextBlock
-                        Grid.Column="1"
-                        VerticalAlignment="Center"
-                        Style="{StaticResource RlMonoTextStyle}"
-                        Foreground="{ThemeResource RlTextBrush}"
-                        Text="{Binding PreviewStatus}" />
-                    <TextBlock
-                        Grid.Column="2"
-                        VerticalAlignment="Center"
-                        Style="{StaticResource RlMonoTextStyle}"
-                        Foreground="{ThemeResource RlTextMutedBrush}"
-                        Text="{Binding UrlInputSummary}" />
-                    <HyperlinkButton
-                        Grid.Column="3"
-                        Padding="0"
-                        FontSize="12"
-                        Foreground="{ThemeResource RlTextSecondaryBrush}"
-                        Content="Browse supported sites"
-                        NavigateUri="https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md" />
-                </Grid>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ProgressRing Width="16" Height="16" Margin="0,0,8,0" IsActive="{Binding IsBusy}" Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <TextBlock
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource RlCaptionTextStyle}"
+                            Foreground="{ThemeResource RlTextBrush}"
+                            Text="{Binding PreviewStatus}" />
+                        <TextBlock
+                            Grid.Column="2"
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource RlCaptionTextStyle}"
+                            Text="{Binding UrlInputSummary}" />
+                    </Grid>
 
-                <ListView
-                    MaxHeight="210"
-                    ItemsSource="{Binding Previews}"
-                    SelectionMode="None"
-                    IsItemClickEnabled="False">
-                    <ListView.ItemContainerStyle>
-                        <Style TargetType="ListViewItem">
-                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                            <Setter Property="Padding" Value="0" />
-                            <Setter Property="Margin" Value="0,0,0,6" />
-                        </Style>
-                    </ListView.ItemContainerStyle>
-                    <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="models:MediaPreviewItem">
-                            <Border
-                                Padding="10"
-                                Background="{ThemeResource RlSurfaceBrush}"
-                                BorderBrush="{ThemeResource RlRuleStrongBrush}"
-                                BorderThickness="1">
-                                <Grid MinHeight="70" ColumnSpacing="14">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="124" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Border Height="70" Background="{ThemeResource RlBackgroundBrush}">
-                                        <Grid>
-                                            <FontIcon
-                                                HorizontalAlignment="Center"
-                                                VerticalAlignment="Center"
-                                                FontSize="22"
-                                                Foreground="{ThemeResource RlTextMutedBrush}"
-                                                Glyph="&#xE8B9;" />
-                                            <Image
-                                                Source="{x:Bind ThumbnailUrl, Mode=OneWay, Converter={StaticResource NullableImageSourceConverter}}"
-                                                Stretch="UniformToFill" />
-                                        </Grid>
-                                    </Border>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="5">
-                                        <TextBlock
-                                            Style="{StaticResource RlSectionTitleTextStyle}"
-                                            MaxLines="2"
-                                            Text="{x:Bind Title, Mode=OneWay}"
-                                            TextTrimming="CharacterEllipsis" />
-                                        <StackPanel Orientation="Horizontal" Spacing="12">
-                                            <TextBlock Style="{StaticResource RlLabelTextStyle}" Text="{x:Bind Source, Mode=OneWay}" />
+                    <!-- Empty with only Bunkr links, where it would still take up the spacing. -->
+                    <ListView
+                        MaxHeight="216"
+                        Visibility="{Binding ShowsMediaOptions, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        ItemsSource="{Binding Previews}"
+                        SelectionMode="None"
+                        IsItemClickEnabled="False">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Margin" Value="0,0,0,8" />
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="models:MediaPreviewItem">
+                                <Border Style="{StaticResource CardStyle}" Padding="12">
+                                    <Grid MinHeight="70" ColumnSpacing="16">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="124" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Height="70" Background="{ThemeResource RlSurfaceBrush}" CornerRadius="{StaticResource ControlCornerRadius}">
+                                            <Grid>
+                                                <FontIcon
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    FontSize="24"
+                                                    Foreground="{ThemeResource RlTextMutedBrush}"
+                                                    Glyph="&#xE8B9;" />
+                                                <Image
+                                                    Source="{x:Bind ThumbnailUrl, Mode=OneWay, Converter={StaticResource NullableImageSourceConverter}}"
+                                                    Stretch="UniformToFill" />
+                                            </Grid>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                                             <TextBlock
-                                                Style="{StaticResource RlMonoTextStyle}"
+                                                Style="{StaticResource ItemTitleStyle}"
                                                 MaxLines="2"
-                                                Text="{x:Bind Message, Mode=OneWay}"
-                                                TextWrapping="Wrap" />
+                                                Text="{x:Bind Title, Mode=OneWay}"
+                                                TextTrimming="CharacterEllipsis" />
+                                            <!-- A grid, so that a long error wraps. -->
+                                            <Grid ColumnSpacing="12">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Style="{StaticResource RlCaptionTextStyle}" Text="{x:Bind Source, Mode=OneWay}" />
+                                                <TextBlock
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource RlCaptionTextStyle}"
+                                                    MaxLines="2"
+                                                    Text="{x:Bind Message, Mode=OneWay}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                            </Grid>
                                         </StackPanel>
-                                    </StackPanel>
-                                    <ProgressRing
-                                        Grid.Column="2"
-                                        Width="20"
-                                        Height="20"
-                                        VerticalAlignment="Center"
-                                        IsActive="{x:Bind IsLoading, Mode=OneWay}"
-                                        Visibility="{x:Bind IsLoading, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                    <FontIcon
-                                        Grid.Column="2"
-                                        VerticalAlignment="Center"
-                                        Foreground="{ThemeResource RlDangerBrush}"
-                                        Glyph="&#xEA39;"
-                                        Visibility="{x:Bind HasFailed, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                </Grid>
-                            </Border>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
-            </StackPanel>
+                                        <ProgressRing
+                                            Grid.Column="2"
+                                            Width="20"
+                                            Height="20"
+                                            VerticalAlignment="Center"
+                                            IsActive="{x:Bind IsLoading, Mode=OneWay}"
+                                            Visibility="{x:Bind IsLoading, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                        <FontIcon
+                                            Grid.Column="2"
+                                            VerticalAlignment="Center"
+                                            FontSize="20"
+                                            Foreground="{ThemeResource RlDangerBrush}"
+                                            Glyph="&#xEA39;"
+                                            Visibility="{x:Bind HasFailed, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
 
-            <!-- 02 Format -->
-            <Grid ColumnSpacing="10" Margin="0,6,0,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource SectionNumberStyle}" Text="02" />
-                <TextBlock Grid.Column="1" Style="{StaticResource SectionNameStyle}" Text="FORMAT" />
-                <Border Grid.Column="2" Style="{StaticResource SectionRuleStyle}" />
-            </Grid>
+                    <!-- Bunkr links. They scroll with the page, and only rows on screen exist. -->
+                    <ItemsRepeater
+                        ItemsSource="{Binding BunkrSources}"
+                        ItemTemplate="{StaticResource BunkrSourceTemplate}"
+                        VerticalCacheLength="0"
+                        ElementPrepared="BunkrSources_ElementPrepared"
+                        ElementClearing="BunkrSources_ElementClearing"
+                        Visibility="{Binding HasBunkrLinks, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Spacing="8" />
+                        </ItemsRepeater.Layout>
+                    </ItemsRepeater>
+                </StackPanel>
 
-            <StackPanel Spacing="12">
-                <StackPanel Spacing="8">
-                    <TextBlock Text="Mode" />
-                    <Grid HorizontalAlignment="Left" Width="456" AutomationProperties.Name="Mode">
+                <!-- Format -->
+                <StackPanel Spacing="12" Visibility="{Binding ShowsMediaOptions, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <TextBlock Style="{StaticResource RlSectionTitleTextStyle}" Text="Format" AutomationProperties.HeadingLevel="Level2" />
+                    <TextBlock Style="{StaticResource RlCaptionTextStyle}" Text="These options, and those under More options, apply to the links that are not from Bunkr." Visibility="{Binding ShowsMixedHint, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <Grid HorizontalAlignment="Left" Width="456" ColumnSpacing="8" AutomationProperties.Name="Mode">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <RadioButton GroupName="DownloadMode" Style="{StaticResource RlSegmentStyle}" Content="VIDEO" IsChecked="{Binding IsVideoMode, Mode=TwoWay}" AutomationProperties.Name="Video with audio" />
-                        <RadioButton Grid.Column="1" Margin="-1,0,0,0" GroupName="DownloadMode" Style="{StaticResource RlSegmentStyle}" Content="VIDEO ONLY" IsChecked="{Binding IsVideoOnlyMode, Mode=TwoWay}" AutomationProperties.Name="Video only" />
-                        <RadioButton Grid.Column="2" Margin="-1,0,0,0" GroupName="DownloadMode" Style="{StaticResource RlSegmentStyle}" Content="AUDIO ONLY" IsChecked="{Binding IsAudioOnlyMode, Mode=TwoWay}" AutomationProperties.Name="Audio only" />
+                        <RadioButton GroupName="DownloadMode" Style="{StaticResource RlSegmentStyle}" Content="Video" IsChecked="{Binding IsVideoMode, Mode=TwoWay}" AutomationProperties.Name="Video with audio" />
+                        <RadioButton Grid.Column="1" GroupName="DownloadMode" Style="{StaticResource RlSegmentStyle}" Content="Video only" IsChecked="{Binding IsVideoOnlyMode, Mode=TwoWay}" AutomationProperties.Name="Video only" />
+                        <RadioButton Grid.Column="2" GroupName="DownloadMode" Style="{StaticResource RlSegmentStyle}" Content="Audio only" IsChecked="{Binding IsAudioOnlyMode, Mode=TwoWay}" AutomationProperties.Name="Audio only" />
+                    </Grid>
+
+                    <!-- At most three are visible. FitOptions narrows them with the dialog. -->
+                    <StackPanel x:Name="FormatOptions" Orientation="Horizontal" Spacing="12">
+                        <ComboBox Style="{StaticResource OptionComboStyle}" Header="Video quality" ItemsSource="{Binding VideoQualities}" SelectedItem="{Binding VideoQuality, Mode=TwoWay}" ItemTemplate="{StaticResource QualityItemTemplate}" Visibility="{Binding ShowsVideoQuality, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <ComboBox Style="{StaticResource OptionComboStyle}" Header="Container" ItemsSource="{Binding Containers}" SelectedItem="{Binding Container, Mode=TwoWay}" Visibility="{Binding ShowsContainer, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <ComboBox Style="{StaticResource OptionComboStyle}" Header="Audio format" ItemsSource="{Binding AudioFormats}" SelectedItem="{Binding AudioFormat, Mode=TwoWay}" Visibility="{Binding ShowsAudioOptions, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <ComboBox Style="{StaticResource OptionComboStyle}" Header="Audio bitrate" ItemsSource="{Binding AudioBitrates}" SelectedItem="{Binding AudioBitrate, Mode=TwoWay}" Visibility="{Binding ShowsAudioOptions, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <ComboBox Style="{StaticResource OptionComboStyle}" Header="Exact format (optional)" ItemsSource="{Binding Formats}" SelectedItem="{Binding SelectedFormat, Mode=TwoWay}" IsEnabled="{Binding CanSelectExactFormat}" ItemTemplate="{StaticResource FormatItemTemplate}" PlaceholderText="Automatic" />
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource RlCaptionTextStyle}" Text="{Binding ExactFormatHint}" Visibility="{Binding HasExactFormatHint, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                </StackPanel>
+
+                <!-- Output -->
+                <StackPanel Spacing="12">
+                    <TextBlock Style="{StaticResource RlSectionTitleTextStyle}" Text="Output" AutomationProperties.HeadingLevel="Level2" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Style="{StaticResource RlBoxTextBoxStyle}" Text="{Binding OutputDirectory, Mode=TwoWay}" PlaceholderText="Choose a folder" AutomationProperties.Name="Output folder">
+                            <TextBox.Header><TextBlock Text="Folder" /></TextBox.Header>
+                        </TextBox>
+                        <Button Grid.Column="1" Style="{StaticResource RlBoxButtonStyle}" VerticalAlignment="Bottom" Click="BrowseOutput_Click" AutomationProperties.Name="Browse output folder">
+                            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon FontSize="16" Glyph="&#xE8B7;" /><TextBlock Text="Browse" /></StackPanel>
+                        </Button>
+                        <ToggleButton
+                            Grid.Column="2"
+                            Style="{StaticResource RlBoxToggleStyle}"
+                            VerticalAlignment="Bottom"
+                            HorizontalAlignment="Left"
+                            Content="Remember folder"
+                            IsChecked="{Binding RememberOutputDirectory, Mode=TwoWay}"
+                            ToolTipService.ToolTip="Use this folder as the default for future downloads"
+                            AutomationProperties.Name="Remember this folder for future downloads" />
+                    </Grid>
+
+                    <TextBlock Style="{StaticResource RlCaptionTextStyle}" Text="Bunkr files are saved as they are, with their original names. They use the proxy from Settings." Visibility="{Binding HasBunkrLinks, Converter={StaticResource BooleanToVisibilityConverter}}" />
+
+                    <!-- One row of four. FitOptions makes it two rows of two when the dialog is narrow. -->
+                    <Grid x:Name="IncludeOptions" ColumnSpacing="8" AutomationProperties.Name="Include" Visibility="{Binding ShowsMediaOptions, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ToggleButton Style="{StaticResource RlBoxToggleStyle}" Content="Subtitles" IsChecked="{Binding WriteSubtitles, Mode=TwoWay}" AutomationProperties.Name="Subtitles" />
+                        <ToggleButton Grid.Column="1" Style="{StaticResource RlBoxToggleStyle}" Content="Embed metadata" IsChecked="{Binding EmbedMetadata, Mode=TwoWay}" AutomationProperties.Name="Embed metadata" />
+                        <ToggleButton Grid.Column="2" Style="{StaticResource RlBoxToggleStyle}" Content="Thumbnail" IsChecked="{Binding WriteThumbnail, Mode=TwoWay}" AutomationProperties.Name="Thumbnail" />
+                        <ToggleButton Grid.Column="3" Style="{StaticResource RlBoxToggleStyle}" Content="Allow playlist" IsChecked="{Binding DownloadPlaylist, Mode=TwoWay}" AutomationProperties.Name="Allow playlist" />
                     </Grid>
                 </StackPanel>
 
-                <StackPanel Orientation="Horizontal" Spacing="12">
-                    <ComboBox Style="{StaticResource OptionComboStyle}" Header="Video quality" ItemsSource="{Binding VideoQualities}" SelectedItem="{Binding VideoQuality, Mode=TwoWay}" Visibility="{Binding ShowsVideoQuality, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                    <ComboBox Style="{StaticResource OptionComboStyle}" Header="Container" ItemsSource="{Binding Containers}" SelectedItem="{Binding Container, Mode=TwoWay}" Visibility="{Binding ShowsContainer, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                    <ComboBox Style="{StaticResource OptionComboStyle}" Header="Audio format" ItemsSource="{Binding AudioFormats}" SelectedItem="{Binding AudioFormat, Mode=TwoWay}" Visibility="{Binding ShowsAudioOptions, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                    <ComboBox Style="{StaticResource OptionComboStyle}" Header="Audio bitrate" ItemsSource="{Binding AudioBitrates}" SelectedItem="{Binding AudioBitrate, Mode=TwoWay}" Visibility="{Binding ShowsAudioOptions, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                    <ComboBox Style="{StaticResource OptionComboStyle}" Header="Exact format (optional)" ItemsSource="{Binding Formats}" SelectedItem="{Binding SelectedFormat, Mode=TwoWay}" IsEnabled="{Binding CanSelectExactFormat}" ItemTemplate="{StaticResource FormatItemTemplate}" PlaceholderText="AUTOMATIC" />
-                </StackPanel>
-                <TextBlock Style="{StaticResource RlCaptionTextStyle}" Text="{Binding ExactFormatHint}" Visibility="{Binding HasExactFormatHint, Converter={StaticResource BooleanToVisibilityConverter}}" />
-            </StackPanel>
+                <!-- More options -->
+                <StackPanel Spacing="8" Visibility="{Binding ShowsMediaOptions, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <TextBlock Margin="0,0,0,4" Style="{StaticResource RlSectionTitleTextStyle}" Text="More options" AutomationProperties.HeadingLevel="Level2" />
 
-            <!-- 03 Output -->
-            <Grid ColumnSpacing="10" Margin="0,6,0,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource SectionNumberStyle}" Text="03" />
-                <TextBlock Grid.Column="1" Style="{StaticResource SectionNameStyle}" Text="OUTPUT" />
-                <Border Grid.Column="2" Style="{StaticResource SectionRuleStyle}" />
-            </Grid>
-
-            <StackPanel Spacing="12">
-                <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBox Style="{StaticResource RlBoxTextBoxStyle}" Text="{Binding OutputDirectory, Mode=TwoWay}" PlaceholderText="Choose a folder" AutomationProperties.Name="Output folder">
-                        <TextBox.Header><TextBlock Text="Output folder" /></TextBox.Header>
-                    </TextBox>
-                    <Button Grid.Column="1" Style="{StaticResource RlBoxButtonStyle}" VerticalAlignment="Bottom" Click="BrowseOutput_Click" AutomationProperties.Name="Browse output folder">
-                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon FontSize="14" Glyph="&#xE8B7;" /><TextBlock Text="BROWSE" /></StackPanel>
-                    </Button>
-                    <ToggleButton
-                        Grid.Column="2"
-                        Style="{StaticResource RlBoxToggleStyle}"
-                        VerticalAlignment="Bottom"
-                        HorizontalAlignment="Left"
-                        Content="REMEMBER FOLDER"
-                        IsChecked="{Binding RememberOutputDirectory, Mode=TwoWay}"
-                        ToolTipService.ToolTip="Use this folder as the default for future downloads"
-                        AutomationProperties.Name="Remember this folder for future downloads" />
-                </Grid>
-
-                <Grid AutomationProperties.Name="Include">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <ToggleButton Style="{StaticResource RlBoxToggleStyle}" Content="SUBTITLES" IsChecked="{Binding WriteSubtitles, Mode=TwoWay}" AutomationProperties.Name="Subtitles" />
-                    <ToggleButton Grid.Column="1" Margin="-1,0,0,0" Style="{StaticResource RlBoxToggleStyle}" Content="EMBED METADATA" IsChecked="{Binding EmbedMetadata, Mode=TwoWay}" AutomationProperties.Name="Embed metadata" />
-                    <ToggleButton Grid.Column="2" Margin="-1,0,0,0" Style="{StaticResource RlBoxToggleStyle}" Content="THUMBNAIL" IsChecked="{Binding WriteThumbnail, Mode=TwoWay}" AutomationProperties.Name="Thumbnail" />
-                    <ToggleButton Grid.Column="3" Margin="-1,0,0,0" Style="{StaticResource RlBoxToggleStyle}" Content="ALLOW PLAYLIST" IsChecked="{Binding DownloadPlaylist, Mode=TwoWay}" AutomationProperties.Name="Allow playlist" />
-                </Grid>
-            </StackPanel>
-
-            <!-- 04 More -->
-            <Grid ColumnSpacing="10" Margin="0,6,0,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource SectionNumberStyle}" Text="04" />
-                <TextBlock Grid.Column="1" Style="{StaticResource SectionNameStyle}" Text="MORE OPTIONS" />
-                <Border Grid.Column="2" Style="{StaticResource SectionRuleStyle}" />
-            </Grid>
-
-            <StackPanel Spacing="8">
-                <!-- Clip selection -->
-                <StackPanel>
-                    <ToggleButton x:Name="ClipToggle" Style="{StaticResource RlBoxDisclosureStyle}" Content="CLIP SELECTION" AutomationProperties.Name="Clip selection" />
-                    <Border Style="{StaticResource RlBoxDisclosureBodyStyle}" Visibility="{Binding IsChecked, ElementName=ClipToggle, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <StackPanel Spacing="12">
-                            <ToggleButton
-                                Style="{StaticResource RlBoxToggleStyle}"
-                                HorizontalAlignment="Left"
-                                Content="DOWNLOAD ONLY THE SELECTED RANGE"
-                                IsChecked="{Binding TrimEnabled, Mode=TwoWay}"
-                                IsEnabled="{Binding CanSelectClip}"
-                                AutomationProperties.Name="Download only the selected range" />
-                            <Border Style="{StaticResource RlBoxPanelStyle}">
-                                <StackPanel Spacing="8">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel>
-                                            <TextBlock Text="START" Style="{StaticResource RlLabelTextStyle}" />
-                                            <TextBlock Text="{Binding TrimStartDisplay}" FontFamily="{StaticResource RlMonoStrongFont}" FontSize="16" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" HorizontalAlignment="Center">
-                                            <TextBlock Text="CLIP LENGTH" HorizontalAlignment="Center" Style="{StaticResource RlLabelTextStyle}" />
-                                            <TextBlock Text="{Binding TrimLengthDisplay}" HorizontalAlignment="Center" FontFamily="{StaticResource RlMonoStrongFont}" FontSize="14" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2" HorizontalAlignment="Right">
-                                            <TextBlock Text="END" HorizontalAlignment="Right" Style="{StaticResource RlLabelTextStyle}" />
-                                            <TextBlock Text="{Binding TrimEndDisplay}" HorizontalAlignment="Right" FontFamily="{StaticResource RlMonoStrongFont}" FontSize="16" />
-                                        </StackPanel>
-                                    </Grid>
-                                    <controls:TrimRangeSlider
-                                        Minimum="0"
-                                        Maximum="{Binding MediaDurationSeconds}"
-                                        StartValue="{Binding TrimStartSeconds, Mode=TwoWay}"
-                                        EndValue="{Binding TrimEndSeconds, Mode=TwoWay}"
+                    <!-- Clip selection -->
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <ToggleButton x:Name="ClipToggle" Style="{StaticResource CardHeaderStyle}" Content="Clip selection" AutomationProperties.Name="Clip selection" />
+                            <Border Style="{StaticResource CardBodyStyle}" Visibility="{Binding IsChecked, ElementName=ClipToggle, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <StackPanel Spacing="16">
+                                    <ToggleButton
+                                        Style="{StaticResource RlBoxToggleStyle}"
+                                        HorizontalAlignment="Left"
+                                        Content="Download only the selected range"
+                                        IsChecked="{Binding TrimEnabled, Mode=TwoWay}"
                                         IsEnabled="{Binding CanSelectClip}"
-                                        AutomationProperties.Name="Clip timeline range" />
-                                    <Grid>
-                                        <TextBlock Text="00:00" Style="{StaticResource RlLabelTextStyle}" />
-                                        <TextBlock HorizontalAlignment="Right" Text="{Binding MediaDurationDisplay}" Style="{StaticResource RlLabelTextStyle}" />
-                                    </Grid>
+                                        AutomationProperties.Name="Download only the selected range" />
+                                    <StackPanel Spacing="8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock Text="Start" Style="{StaticResource RlLabelTextStyle}" />
+                                                <TextBlock Text="{Binding TrimStartDisplay}" Style="{StaticResource RlMonoTextStyle}" Foreground="{ThemeResource RlTextBrush}" FontSize="16" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="Clip length" HorizontalAlignment="Center" Style="{StaticResource RlLabelTextStyle}" />
+                                                <TextBlock Text="{Binding TrimLengthDisplay}" HorizontalAlignment="Center" Style="{StaticResource RlMonoTextStyle}" Foreground="{ThemeResource RlTextBrush}" FontSize="16" Typography.NumeralAlignment="Tabular" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="End" HorizontalAlignment="Right" Style="{StaticResource RlLabelTextStyle}" />
+                                                <TextBlock Text="{Binding TrimEndDisplay}" HorizontalAlignment="Right" Style="{StaticResource RlMonoTextStyle}" Foreground="{ThemeResource RlTextBrush}" FontSize="16" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <controls:TrimRangeSlider
+                                            Minimum="0"
+                                            Maximum="{Binding MediaDurationSeconds}"
+                                            StartValue="{Binding TrimStartSeconds, Mode=TwoWay}"
+                                            EndValue="{Binding TrimEndSeconds, Mode=TwoWay}"
+                                            IsEnabled="{Binding CanSelectClip}"
+                                            AutomationProperties.Name="Clip timeline range" />
+                                        <Grid>
+                                            <TextBlock Text="00:00" Style="{StaticResource RlMonoTextStyle}" Typography.NumeralAlignment="Tabular" />
+                                            <TextBlock HorizontalAlignment="Right" Text="{Binding MediaDurationDisplay}" Style="{StaticResource RlMonoTextStyle}" Typography.NumeralAlignment="Tabular" />
+                                        </Grid>
+                                    </StackPanel>
+                                    <StackPanel Spacing="8">
+                                        <ToggleButton x:Name="FineTuneToggle" Style="{StaticResource RlBoxDisclosureStyle}" MinHeight="36" Content="Fine-tune times" AutomationProperties.Name="Fine-tune times" />
+                                        <Grid ColumnSpacing="12" Visibility="{Binding IsChecked, ElementName=FineTuneToggle, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <NumberBox Header="Start (seconds)" Value="{Binding TrimStartSeconds, Mode=TwoWay}" Minimum="0" Maximum="{Binding MediaDurationSeconds}" SpinButtonPlacementMode="Compact" />
+                                            <NumberBox Grid.Column="1" Header="End (seconds)" Value="{Binding TrimEndSeconds, Mode=TwoWay}" Minimum="0" Maximum="{Binding MediaDurationSeconds}" SpinButtonPlacementMode="Compact" />
+                                        </Grid>
+                                    </StackPanel>
+                                    <StackPanel Spacing="8">
+                                        <ComboBox Style="{StaticResource RlBoxComboBoxStyle}" HorizontalAlignment="Left" MinWidth="360" Header="Clip method" ItemsSource="{Binding ClipMethods}" SelectedItem="{Binding SelectedClipMethod, Mode=TwoWay}" ItemTemplate="{StaticResource ClipMethodItemTemplate}" />
+                                        <TextBlock Style="{StaticResource RlCaptionTextStyle}" Text="Full quality downloads the selected source streams before FFmpeg trims them. Partial methods transfer less data when the source supports efficient seeking." />
+                                    </StackPanel>
+                                    <ToggleButton
+                                        Style="{StaticResource RlBoxToggleStyle}"
+                                        HorizontalAlignment="Left"
+                                        Content="Precise cuts (partial methods only; slower)"
+                                        IsChecked="{Binding ExactBoundaries, Mode=TwoWay}"
+                                        AutomationProperties.Name="Precise cuts (partial methods only; slower)" />
                                 </StackPanel>
                             </Border>
-                            <StackPanel>
-                                <ToggleButton x:Name="FineTuneToggle" Style="{StaticResource RlBoxDisclosureStyle}" MinHeight="36" Content="FINE-TUNE TIMES" AutomationProperties.Name="Fine-tune times" />
-                                <Border Style="{StaticResource RlBoxDisclosureBodyStyle}" Background="{ThemeResource RlBackgroundBrush}" Visibility="{Binding IsChecked, ElementName=FineTuneToggle, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                        <NumberBox Header="Start (seconds)" Value="{Binding TrimStartSeconds, Mode=TwoWay}" Minimum="0" Maximum="{Binding MediaDurationSeconds}" SpinButtonPlacementMode="Compact" CornerRadius="0" />
-                                        <NumberBox Grid.Column="1" Header="End (seconds)" Value="{Binding TrimEndSeconds, Mode=TwoWay}" Minimum="0" Maximum="{Binding MediaDurationSeconds}" SpinButtonPlacementMode="Compact" CornerRadius="0" />
-                                    </Grid>
-                                </Border>
-                            </StackPanel>
-                            <ComboBox Style="{StaticResource RlBoxComboBoxStyle}" HorizontalAlignment="Left" MinWidth="360" Header="Clip method" ItemsSource="{Binding ClipMethods}" SelectedItem="{Binding SelectedClipMethod, Mode=TwoWay}" ItemTemplate="{StaticResource ClipMethodItemTemplate}" />
-                            <TextBlock Style="{StaticResource RlCaptionTextStyle}" Text="Full quality downloads the selected source streams before FFmpeg trims them. Partial methods transfer less data when the source supports efficient seeking." />
-                            <ToggleButton
-                                Style="{StaticResource RlBoxToggleStyle}"
-                                HorizontalAlignment="Left"
-                                Content="PRECISE CUTS (PARTIAL METHODS ONLY; SLOWER)"
-                                IsChecked="{Binding ExactBoundaries, Mode=TwoWay}"
-                                AutomationProperties.Name="Precise cuts (partial methods only; slower)" />
                         </StackPanel>
                     </Border>
-                </StackPanel>
 
-                <!-- Authentication -->
-                <StackPanel>
-                    <ToggleButton x:Name="AuthenticationToggle" Style="{StaticResource RlBoxDisclosureStyle}" Content="AUTHENTICATION (OPTIONAL)" IsChecked="{Binding IsAuthenticationExpanded, Mode=TwoWay}" AutomationProperties.Name="Authentication (optional)" />
-                    <Border Style="{StaticResource RlBoxDisclosureBodyStyle}" Visibility="{Binding IsChecked, ElementName=AuthenticationToggle, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <StackPanel Spacing="12">
-                            <InfoBar
-                                IsOpen="{Binding AuthenticationMessage, Converter={StaticResource StringPresenceConverter}}"
-                                IsClosable="False"
-                                Message="{Binding AuthenticationMessage}"
-                                Severity="Warning" />
-                            <ComboBox
-                                Style="{StaticResource RlBoxComboBoxStyle}"
-                                Width="300"
-                                HorizontalAlignment="Left"
-                                Header="Authentication method"
-                                ItemsSource="{Binding AuthenticationMethods}"
-                                SelectedItem="{Binding SelectedAuthenticationMethod, Mode=TwoWay}" />
-                            <TextBlock
-                                Style="{StaticResource RlBodyTextStyle}"
-                                Text="Authentication unlocks supported account-restricted media; it cannot add media types that yt-dlp does not support. For example, yt-dlp downloads Flickr videos but not still Flickr photos." />
-
-                            <Border
-                                Style="{StaticResource RlBoxPanelStyle}"
-                                Visibility="{Binding UsesBrowserAuthentication, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                <StackPanel Spacing="10">
-                                    <TextBlock Style="{StaticResource RlSectionTitleTextStyle}" Text="Use an existing browser sign-in" />
-                                    <ComboBox
-                                        Style="{StaticResource RlBoxComboBoxStyle}"
-                                        Width="310"
-                                        HorizontalAlignment="Left"
-                                        Header="Browser where you are signed in"
-                                        ItemsSource="{Binding Browsers}"
-                                        SelectedItem="{Binding SelectedBrowser, Mode=TwoWay}" />
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="28" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Style="{StaticResource SectionNumberStyle}" Text="01" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" Text="Open the source website in the selected browser." TextWrapping="Wrap" />
-                                    </Grid>
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="28" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Style="{StaticResource SectionNumberStyle}" Text="02" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" Text="Sign in normally and confirm that you can view the media. Ray's Loader never asks for your password." TextWrapping="Wrap" />
-                                    </Grid>
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="28" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Style="{StaticResource SectionNumberStyle}" Text="03" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" Text="Return here and select Retry preview with sign-in. yt-dlp will read the selected browser's local cookies for this operation." TextWrapping="Wrap" />
-                                    </Grid>
+                    <!-- Authentication -->
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <ToggleButton x:Name="AuthenticationToggle" Style="{StaticResource CardHeaderStyle}" Content="Authentication (optional)" IsChecked="{Binding IsAuthenticationExpanded, Mode=TwoWay}" AutomationProperties.Name="Authentication (optional)" />
+                            <Border Style="{StaticResource CardBodyStyle}" Visibility="{Binding IsChecked, ElementName=AuthenticationToggle, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <StackPanel Spacing="16">
                                     <InfoBar
-                                        IsOpen="True"
+                                        IsOpen="{Binding AuthenticationMessage, Converter={StaticResource StringPresenceConverter}}"
                                         IsClosable="False"
-                                        Severity="Informational"
-                                        Message="Firefox is the most reliable option on Windows. If a Chromium browser fails, close it completely before retrying; recent Chrome versions may block cookie decryption." />
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Button Style="{StaticResource RlBoxButtonStyle}" Click="OpenSourceWebsite_Click" AutomationProperties.Name="Open source website">
+                                        Message="{Binding AuthenticationMessage}"
+                                        Severity="Warning" />
+                                    <StackPanel Spacing="8">
+                                        <ComboBox
+                                            Style="{StaticResource RlBoxComboBoxStyle}"
+                                            Width="320"
+                                            HorizontalAlignment="Left"
+                                            Header="Authentication method"
+                                            ItemsSource="{Binding AuthenticationMethods}"
+                                            ItemTemplate="{StaticResource AuthenticationMethodItemTemplate}"
+                                            SelectedItem="{Binding SelectedAuthenticationMethod, Mode=TwoWay}" />
+                                        <TextBlock
+                                            Style="{StaticResource RlCaptionTextStyle}"
+                                            Text="Authentication unlocks supported account-restricted media; it cannot add media types that yt-dlp does not support. For example, yt-dlp downloads Flickr videos but not still Flickr photos." />
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="12" Visibility="{Binding UsesBrowserAuthentication, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                        <TextBlock Style="{StaticResource ItemTitleStyle}" Text="Use an existing browser sign-in" AutomationProperties.HeadingLevel="Level3" />
+                                        <ComboBox
+                                            Style="{StaticResource RlBoxComboBoxStyle}"
+                                            Width="320"
+                                            HorizontalAlignment="Left"
+                                            Header="Browser where you are signed in"
+                                            ItemsSource="{Binding Browsers}"
+                                            ItemTemplate="{StaticResource BrowserItemTemplate}"
+                                            SelectedItem="{Binding SelectedBrowser, Mode=TwoWay}" />
+                                        <Grid ColumnSpacing="8" RowSpacing="8">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="1." />
+                                            <TextBlock Grid.Column="1" Text="Open the source website in the selected browser." TextWrapping="Wrap" />
+                                            <TextBlock Grid.Row="1" Text="2." />
+                                            <TextBlock Grid.Row="1" Grid.Column="1" Text="Sign in normally and confirm that you can view the media. Ray's Loader never asks for your password." TextWrapping="Wrap" />
+                                            <TextBlock Grid.Row="2" Text="3." />
+                                            <TextBlock Grid.Row="2" Grid.Column="1" Text="Return here and select Retry preview with sign-in. yt-dlp will read the selected browser's local cookies for this operation." TextWrapping="Wrap" />
+                                        </Grid>
+                                        <InfoBar
+                                            IsOpen="True"
+                                            IsClosable="False"
+                                            Severity="Informational"
+                                            Message="Firefox is the most reliable option on Windows. If a Chromium browser fails, close it completely before retrying; recent Chrome versions may block cookie decryption." />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button Style="{StaticResource RlBoxButtonStyle}" Click="OpenSourceWebsite_Click" AutomationProperties.Name="Open source website">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <FontIcon FontSize="16" Glyph="&#xE774;" />
+                                                    <TextBlock Text="Open source website" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Style="{StaticResource RlBoxButtonStyle}" Click="RetryPreview_Click" AutomationProperties.Name="Retry preview with sign-in">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <FontIcon FontSize="16" Glyph="&#xE72C;" />
+                                                    <TextBlock Text="Retry preview with sign-in" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                        <HyperlinkButton
+                                            Padding="0"
+                                            HorizontalAlignment="Left"
+                                            Content="Read yt-dlp's official cookie guide"
+                                            NavigateUri="https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp" />
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="12" Visibility="{Binding UsesCookiesFile, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                        <TextBlock Style="{StaticResource ItemTitleStyle}" Text="Use a manually exported cookies.txt file" AutomationProperties.HeadingLevel="Level3" />
+                                        <TextBlock
+                                            Style="{StaticResource RlCaptionTextStyle}"
+                                            Text="The file must use Netscape/Mozilla cookie format. Cookie files can grant account access, so keep them private and never attach them to bug reports." />
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <TextBox Style="{StaticResource RlBoxTextBoxStyle}" Text="{Binding CookiesFile, Mode=TwoWay}" PlaceholderText="Choose cookies.txt" AutomationProperties.Name="Cookies file">
+                                                <TextBox.Header><TextBlock Text="Cookies file" /></TextBox.Header>
+                                            </TextBox>
+                                            <Button Grid.Column="1" Style="{StaticResource RlBoxButtonStyle}" VerticalAlignment="Bottom" Click="BrowseCookies_Click" AutomationProperties.Name="Browse for cookies file">
+                                                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon FontSize="16" Glyph="&#xE8E5;" /><TextBlock Text="Browse" /></StackPanel>
+                                            </Button>
+                                        </Grid>
+                                        <Button Style="{StaticResource RlBoxButtonStyle}" Click="RetryPreview_Click" AutomationProperties.Name="Retry preview with cookies file">
                                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <FontIcon FontSize="14" Glyph="&#xE774;" />
-                                                <TextBlock Text="OPEN SOURCE WEBSITE" />
-                                            </StackPanel>
-                                        </Button>
-                                        <Button Style="{StaticResource RlBoxButtonStyle}" Click="RetryPreview_Click" AutomationProperties.Name="Retry preview with sign-in">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                                                <TextBlock Text="RETRY PREVIEW WITH SIGN-IN" />
+                                                <FontIcon FontSize="16" Glyph="&#xE72C;" />
+                                                <TextBlock Text="Retry preview with cookies file" />
                                             </StackPanel>
                                         </Button>
                                     </StackPanel>
-                                    <HyperlinkButton
-                                        Padding="0"
-                                        HorizontalAlignment="Left"
-                                        Content="Read yt-dlp's official cookie guide"
-                                        NavigateUri="https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp" />
-                                </StackPanel>
-                            </Border>
-
-                            <Border
-                                Style="{StaticResource RlBoxPanelStyle}"
-                                Visibility="{Binding UsesCookiesFile, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                <StackPanel Spacing="10">
-                                    <TextBlock Style="{StaticResource RlSectionTitleTextStyle}" Text="Use a manually exported cookies.txt file" />
-                                    <TextBlock
-                                        Style="{StaticResource RlBodyTextStyle}"
-                                        Text="The file must use Netscape/Mozilla cookie format. Cookie files can grant account access, so keep them private and never attach them to bug reports." />
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                        <TextBox Style="{StaticResource RlBoxTextBoxStyle}" Text="{Binding CookiesFile, Mode=TwoWay}" PlaceholderText="Choose cookies.txt" AutomationProperties.Name="Cookies file">
-                                            <TextBox.Header><TextBlock Text="Cookies file" /></TextBox.Header>
-                                        </TextBox>
-                                        <Button Grid.Column="1" Style="{StaticResource RlBoxButtonStyle}" VerticalAlignment="Bottom" Click="BrowseCookies_Click" AutomationProperties.Name="Browse for cookies file">BROWSE</Button>
-                                    </Grid>
-                                    <Button Style="{StaticResource RlBoxButtonStyle}" Click="RetryPreview_Click" AutomationProperties.Name="Retry preview with cookies file">RETRY PREVIEW WITH COOKIES FILE</Button>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
                     </Border>
-                </StackPanel>
 
-                <!-- Advanced -->
-                <StackPanel>
-                    <ToggleButton x:Name="AdvancedToggle" Style="{StaticResource RlBoxDisclosureStyle}" Content="ADVANCED OPTIONS" AutomationProperties.Name="Advanced options" />
-                    <Border Style="{StaticResource RlBoxDisclosureBodyStyle}" Visibility="{Binding IsChecked, ElementName=AdvancedToggle, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <TextBox Style="{StaticResource RlBoxTextBoxStyle}" Text="{Binding AdditionalArguments, Mode=TwoWay}" PlaceholderText="Optional advanced arguments" AutomationProperties.Name="Additional yt-dlp arguments">
-                            <TextBox.Header><TextBlock Text="Additional yt-dlp arguments" /></TextBox.Header>
-                        </TextBox>
+                    <!-- Advanced -->
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <ToggleButton x:Name="AdvancedToggle" Style="{StaticResource CardHeaderStyle}" Content="Advanced options" AutomationProperties.Name="Advanced options" />
+                            <Border Style="{StaticResource CardBodyStyle}" Visibility="{Binding IsChecked, ElementName=AdvancedToggle, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <TextBox Style="{StaticResource RlBoxTextBoxStyle}" Text="{Binding AdditionalArguments, Mode=TwoWay}" PlaceholderText="Optional advanced arguments" AutomationProperties.Name="Additional yt-dlp arguments">
+                                    <TextBox.Header><TextBlock Text="Additional yt-dlp arguments" /></TextBox.Header>
+                                </TextBox>
+                            </Border>
+                        </StackPanel>
                     </Border>
                 </StackPanel>
             </StackPanel>
-        </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+
+        <ContentControl
+            x:Name="PickerHost"
+            Grid.Row="1"
+            HorizontalContentAlignment="Stretch"
+            VerticalContentAlignment="Stretch"
+            IsTabStop="False"
+            Visibility="{Binding IsChoosingFiles, Converter={StaticResource BooleanToVisibilityConverter}}" />
+
+        <TextBlock
+            x:Name="QueueSummaryText"
+            Grid.Row="2"
+            Style="{StaticResource RlCaptionTextStyle}"
+            MaxLines="2"
+            TextTrimming="CharacterEllipsis"
+            Text="{Binding QueueSummary}"
+            Visibility="{Binding HasBunkrLinks, Converter={StaticResource BooleanToVisibilityConverter}}"
+            AutomationProperties.LiveSetting="Polite" />
+    </Grid>
 </ContentDialog>

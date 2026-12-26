@@ -39,7 +39,7 @@ public sealed class DevelopmentSettingsViewModelTests
     {
         var updates = new RecordingUpdateService();
         using var viewModel = new SettingsViewModel(
-            new StubSettingsService(), updates, new RecordingToolService(), TestUpdateInstall.Create(updates), developmentMode: true, applicationUpdates: true);
+            new StubSettingsService(), updates, new RecordingToolService(), new FakeGalleryDl(() => string.Empty), TestUpdateInstall.Create(updates), new ImmediateUiDispatcher(), developmentMode: true, applicationUpdates: true);
 
         Assert.True(viewModel.IsDevelopmentMode);
         Assert.True(viewModel.ApplicationUpdatesEnabled);
@@ -59,7 +59,7 @@ public sealed class DevelopmentSettingsViewModelTests
     public void DefaultModeRetainsApplicationUpdater()
     {
         var updates = new RecordingUpdateService();
-        using var viewModel = new SettingsViewModel(new StubSettingsService(), updates, new RecordingToolService(), TestUpdateInstall.Create(updates));
+        using var viewModel = new SettingsViewModel(new StubSettingsService(), updates, new RecordingToolService(), new FakeGalleryDl(() => string.Empty), TestUpdateInstall.Create(updates), new ImmediateUiDispatcher());
 
         Assert.False(viewModel.IsDevelopmentMode);
         Assert.True(viewModel.ApplicationUpdatesEnabled);
@@ -179,7 +179,7 @@ public sealed class DevelopmentSettingsViewModelTests
     private static SettingsViewModel CreateViewModel(IToolMaintenanceService? tools = null, IUpdateService? updates = null)
     {
         updates ??= new RecordingUpdateService();
-        return new(new StubSettingsService(), updates, tools ?? new RecordingToolService(), TestUpdateInstall.Create(updates), developmentMode: true);
+        return new(new StubSettingsService(), updates, tools ?? new RecordingToolService(), new FakeGalleryDl(() => string.Empty), TestUpdateInstall.Create(updates), new ImmediateUiDispatcher(), developmentMode: true);
     }
 
     private sealed class StubSettingsService : ISettingsService

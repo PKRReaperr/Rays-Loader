@@ -2,6 +2,8 @@
     x:Class="RaysLoader.Views.OnboardingDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:RaysLoader.Views"
+    Style="{StaticResource RlDialogStyle}"
     Title="Getting started"
     PrimaryButtonText="Next"
     CloseButtonText="Set up later"
@@ -9,76 +11,102 @@
     PrimaryButtonClick="PrimaryButton_Click"
     SecondaryButtonClick="SecondaryButton_Click"
     CloseButtonClick="CloseButton_Click">
-    <Grid Width="480" MinHeight="350">
+    <ContentDialog.Resources>
+        <!-- The same wording as in the Add download dialog, which these values prefill. -->
+        <views:SentenceCaseConverter x:Key="SentenceCaseConverter" />
+        <DataTemplate x:Key="QualityItemTemplate">
+            <TextBlock Text="{Binding Converter={StaticResource SentenceCaseConverter}}" />
+        </DataTemplate>
+    </ContentDialog.Resources>
+    <Grid Width="480" MinHeight="340">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <StackPanel Spacing="7">
-            <Grid>
-                <TextBlock x:Name="StepLabel" Text="STEP 1 OF 4" Style="{StaticResource RlLabelTextStyle}" Foreground="{ThemeResource RlAccentTextBrush}" />
-                <TextBlock x:Name="StepName" HorizontalAlignment="Right" Text="Welcome" Style="{StaticResource RlLabelTextStyle}" />
-            </Grid>
-            <ProgressBar x:Name="StepProgress" Minimum="1" Maximum="4" Value="1" />
+        <StackPanel Spacing="8">
+            <TextBlock x:Name="StepLabel" Text="Step 1 of 4" Style="{StaticResource RlLabelTextStyle}" />
+            <ProgressBar x:Name="StepProgress" Minimum="0" Maximum="4" Value="1" AutomationProperties.Name="Setup progress" />
             <InfoBar x:Name="SaveErrorBar" IsOpen="False" IsClosable="False" Severity="Error" />
         </StackPanel>
 
-        <Grid Grid.Row="1" Margin="0,22,0,0">
-            <StackPanel x:Name="WelcomeStep" Spacing="16">
-                <Image x:Name="WelcomeLogo" Width="72" Height="72" HorizontalAlignment="Left" />
-                <TextBlock x:Name="WelcomeTitle" Style="{StaticResource RlTitleTextStyle}" TextWrapping="Wrap" />
-                <TextBlock Text="This short setup covers the choices that affect every download. You can change them later in Settings." FontSize="15" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <StackPanel Spacing="10">
-                    <TextBlock Text="1. Paste one or more media URLs" />
-                    <TextBlock Text="2. Wait for the title and thumbnail preview" />
-                    <TextBlock Text="3. Choose your options, then add items to the queue" />
-                </StackPanel>
-            </StackPanel>
-
-            <StackPanel x:Name="FolderStep" Spacing="16" Visibility="Collapsed">
-                <TextBlock Text="Choose a download folder" Style="{StaticResource RlTitleTextStyle}" />
-                <TextBlock Text="This becomes the default destination. Leave it blank to choose a folder separately for each download." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBox x:Name="FolderTextBox" Header="Default output folder" PlaceholderText="No folder selected" IsReadOnly="True" AutomationProperties.Name="Default output folder" />
-                    <Button Grid.Column="1" Width="40" Height="32" VerticalAlignment="Bottom" Click="BrowseFolder_Click" AutomationProperties.Name="Choose default output folder" ToolTipService.ToolTip="Choose folder">
-                        <FontIcon Glyph="&#xE8B7;" />
-                    </Button>
-                    <Button Grid.Column="2" Width="40" Height="32" VerticalAlignment="Bottom" Click="ClearFolder_Click" AutomationProperties.Name="Clear default output folder" ToolTipService.ToolTip="Clear folder">
-                        <FontIcon Glyph="&#xE711;" />
-                    </Button>
-                </Grid>
-                <InfoBar IsOpen="True" IsClosable="False" Severity="Informational" Title="Your choice is local" Message="Ray's Loader saves the selected folder for this Windows account." />
-            </StackPanel>
-
-            <StackPanel x:Name="DefaultsStep" Spacing="16" Visibility="Collapsed">
-                <TextBlock Text="Set your defaults" Style="{StaticResource RlTitleTextStyle}" />
-                <TextBlock Text="These values prefill the Add download dialog. You can override them for individual downloads." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <Grid ColumnSpacing="12" RowSpacing="12">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                    <ComboBox x:Name="QualityComboBox" Header="Video quality" />
-                    <ComboBox x:Name="ContainerComboBox" Grid.Column="1" Header="Video container" />
-                    <NumberBox x:Name="ConcurrentDownloadsBox" Grid.Row="1" Header="Simultaneous downloads" Minimum="1" Maximum="8" SpinButtonPlacementMode="Compact" />
-                    <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
-                        <CheckBox x:Name="PlaylistCheckBox" Content="Allow playlists" />
-                        <CheckBox x:Name="MetadataCheckBox" Content="Embed metadata" />
+        <!--
+            Scrolls when a small window or large text leaves too little room. The margins
+            give focus outlines and the scroll bar space without moving the content.
+        -->
+        <ScrollViewer x:Name="StepScrollViewer" Grid.Row="1" Margin="-4,8,-16,-4" Padding="4,4,16,4">
+            <Grid>
+                <StackPanel x:Name="WelcomeStep" Spacing="16">
+                    <Image x:Name="WelcomeLogo" Width="56" Height="56" HorizontalAlignment="Left" AutomationProperties.AccessibilityView="Raw" />
+                    <StackPanel Spacing="8">
+                        <TextBlock x:Name="WelcomeTitle" Style="{StaticResource RlSectionTitleTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                        <TextBlock Text="This short setup covers the choices that affect every download. You can change them later in Settings." Style="{StaticResource RlCaptionTextStyle}" />
                     </StackPanel>
-                </Grid>
-            </StackPanel>
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="1. Paste one or more media URLs" Style="{StaticResource RlBodyTextStyle}" />
+                        <TextBlock Text="2. Wait for the title and thumbnail preview" Style="{StaticResource RlBodyTextStyle}" />
+                        <TextBlock Text="3. Choose your options, then add items to the queue" Style="{StaticResource RlBodyTextStyle}" />
+                    </StackPanel>
+                </StackPanel>
 
-            <StackPanel x:Name="ReadyStep" Spacing="16" Visibility="Collapsed">
-                <FontIcon Glyph="&#xE73E;" FontSize="52" HorizontalAlignment="Left" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                <TextBlock Text="Ready to download" Style="{StaticResource RlTitleTextStyle}" />
-                <TextBlock Text="Use Add download and paste one or more URLs. Ray's Loader previews every item automatically; once the titles and thumbnails are ready, choose your options and add them to the queue." TextWrapping="Wrap" FontSize="15" />
-                <TextBlock x:Name="FolderSummary" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock Text="You can reopen this walkthrough from Help > Getting started." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            </StackPanel>
-        </Grid>
+                <StackPanel x:Name="FolderStep" Spacing="16" Visibility="Collapsed">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Choose a download folder" Style="{StaticResource RlSectionTitleTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                        <TextBlock Text="This becomes the default destination. Leave it blank to choose a folder separately for each download." Style="{StaticResource RlCaptionTextStyle}" />
+                    </StackPanel>
+                    <StackPanel Spacing="8">
+                        <TextBox x:Name="FolderTextBox" Style="{StaticResource RlBoxTextBoxStyle}" Header="Default output folder" PlaceholderText="No folder selected" IsReadOnly="True" TextWrapping="Wrap" AutomationProperties.Name="Default output folder" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Style="{StaticResource RlBoxButtonStyle}" Click="BrowseFolder_Click" AutomationProperties.Name="Choose default output folder">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon FontSize="16" Glyph="&#xE8B7;" />
+                                    <TextBlock Text="Choose folder" />
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RlBoxButtonStyle}" Click="ClearFolder_Click" Content="Clear" AutomationProperties.Name="Clear default output folder" />
+                        </StackPanel>
+                    </StackPanel>
+                    <TextBlock Text="Ray's Loader saves the selected folder for this Windows account." Style="{StaticResource RlCaptionTextStyle}" />
+                </StackPanel>
+
+                <StackPanel x:Name="DefaultsStep" Spacing="16" Visibility="Collapsed">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Set your defaults" Style="{StaticResource RlSectionTitleTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                        <TextBlock Text="These values prefill the Add download dialog. You can override them for individual downloads." Style="{StaticResource RlCaptionTextStyle}" />
+                    </StackPanel>
+                    <Grid ColumnSpacing="16" RowSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <ComboBox x:Name="QualityComboBox" Style="{StaticResource RlBoxComboBoxStyle}" Header="Video quality" ItemTemplate="{StaticResource QualityItemTemplate}" />
+                        <ComboBox x:Name="ContainerComboBox" Grid.Column="1" Style="{StaticResource RlBoxComboBoxStyle}" Header="Video container" ItemTemplate="{StaticResource RlUppercaseItemTemplate}" />
+                        <NumberBox x:Name="ConcurrentDownloadsBox" Grid.Row="1" VerticalAlignment="Top" Header="Simultaneous downloads" Minimum="1" Maximum="8" SpinButtonPlacementMode="Compact" />
+                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
+                            <CheckBox x:Name="PlaylistCheckBox" Content="Allow playlists" />
+                            <CheckBox x:Name="MetadataCheckBox" Content="Embed metadata" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+
+                <StackPanel x:Name="ReadyStep" Spacing="16" Visibility="Collapsed">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE73E;" FontSize="20" VerticalAlignment="Center" Foreground="{ThemeResource RlTextBrush}" AutomationProperties.AccessibilityView="Raw" />
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Ready to download" Style="{StaticResource RlSectionTitleTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                    </Grid>
+                    <TextBlock Text="Use Add download and paste one or more URLs. Ray's Loader previews every item automatically; once the titles and thumbnails are ready, choose your options and add them to the queue." Style="{StaticResource RlBodyTextStyle}" />
+                    <TextBlock x:Name="FolderSummary" Style="{StaticResource RlCaptionTextStyle}" Foreground="{ThemeResource RlTextBrush}" />
+                    <TextBlock Text="You can reopen this walkthrough from Help > Getting started." Style="{StaticResource RlCaptionTextStyle}" />
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
     </Grid>
 </ContentDialog>

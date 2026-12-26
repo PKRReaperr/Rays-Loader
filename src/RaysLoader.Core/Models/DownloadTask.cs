@@ -13,7 +13,9 @@ public sealed class DownloadTask : ObservableObject
     private string _outputFilename = string.Empty;
     private string _thumbnailUrl = string.Empty;
     private string _thumbnailPath = string.Empty;
+    private byte[]? _thumbnailImage;
     private double _progressPercent;
+    private bool _isProgressIndeterminate;
     private string _downloadSpeed = string.Empty;
     private string _eta = string.Empty;
     private string _statusText = "Queued";
@@ -37,7 +39,9 @@ public sealed class DownloadTask : ObservableObject
     public string Url => Request.Url;
 
     /// <summary>Short format label for lists, such as "MP4 1080p" or "MP3 192K".</summary>
-    public string FormatSummary => Request.Mode is DownloadMode.AudioOnly
+    public string FormatSummary => Request.BunkrFile is { } original
+        ? $"{Path.GetExtension(original.Name).TrimStart('.').ToUpperInvariant()} ORIGINAL".Trim()
+        : Request.Mode is DownloadMode.AudioOnly
         ? $"{Request.AudioFormat.ToUpperInvariant()} {Request.AudioBitrate}".Trim()
         : $"{Request.Container.ToUpperInvariant()} {Request.VideoQuality}".Trim();
 
@@ -52,10 +56,23 @@ public sealed class DownloadTask : ObservableObject
     public string OutputFilename { get => _outputFilename; set => SetProperty(ref _outputFilename, value); }
     public string ThumbnailUrl { get => _thumbnailUrl; set => SetProperty(ref _thumbnailUrl, value); }
     public string ThumbnailPath { get => _thumbnailPath; set => SetProperty(ref _thumbnailPath, value); }
+
+    /// <summary>A preview that was already loaded and checked, for a link whose <see cref="ThumbnailUrl"/> must not be requested by the page.</summary>
+    public byte[]? ThumbnailImage { get => _thumbnailImage; set => SetProperty(ref _thumbnailImage, value); }
     public double ProgressPercent { get => _progressPercent; set { if (SetProperty(ref _progressPercent, Math.Clamp(value, 0, 100))) OnPropertyChanged(nameof(StatusSummary)); } }
+
+    /// <summary>
+    /// Set while the running download does not know how much is left, so <see cref="ProgressPercent"/>
+    /// means nothing. It says nothing about a download that is not running.
+    /// </summary>
+    public bool IsProgressIndeterminate { get => _isProgressIndeterminate; set { if (SetProperty(ref _isProgressIndeterminate, value)) { OnPropertyChanged(nameof(StatusSummary)); OnPropertyChanged(nameof(ShowsIndeterminateProgress)); } } }
+
+    /// <summary>Whether to show that something happens instead of a percentage. A download that has ended never does.</summary>
+    public bool ShowsIndeterminateProgress => IsProgressIndeterminate &&
+        State is DownloadState.Preparing or DownloadState.Analyzing or DownloadState.Downloading or DownloadState.Processing;
     public string DownloadSpeed { get => _downloadSpeed; set { if (SetProperty(ref _downloadSpeed, value)) OnPropertyChanged(nameof(StatusSummary)); } }
     public string Eta { get => _eta; set { if (SetProperty(ref _eta, value)) OnPropertyChanged(nameof(StatusSummary)); } }
-    public string StatusText { get => _statusText; set => SetProperty(ref _statusText, value); }
+    public string StatusText { get => _statusText; set { if (SetProperty(ref _statusText, value)) OnPropertyChanged(nameof(StatusSummary)); } }
     public string CurrentOperation { get => _currentOperation; set { if (SetProperty(ref _currentOperation, value)) OnPropertyChanged(nameof(SourceLine)); } }
 
     /// <summary>The site host, followed by the current operation when there is one.</summary>
@@ -88,6 +105,7 @@ public sealed class DownloadTask : ObservableObject
             OnPropertyChanged(nameof(CanRetry));
             OnPropertyChanged(nameof(CanOpenFile));
             OnPropertyChanged(nameof(CanOpenFolder));
+            OnPropertyChanged(nameof(ShowsIndeterminateProgress));
             OnPropertyChanged(nameof(StatusSummary));
         }
     }
@@ -104,7 +122,7 @@ public sealed class DownloadTask : ObservableObject
         get
         {
             var parts = new List<string>();
-            if (State is DownloadState.Downloading or DownloadState.Processing or DownloadState.Completed)
+            if (State is DownloadState.Completed || (State is DownloadState.Downloading or DownloadState.Processing && !IsProgressIndeterminate))
             {
                 parts.Add($"{ProgressPercent:0.##}% Complete");
             }

@@ -7,11 +7,19 @@ using RaysLoader.Services;
 using RaysLoader.Settings;
 using RaysLoader.ViewModels;
 using Windows.Storage.Pickers;
+using Windows.UI.ViewManagement;
 
 namespace RaysLoader.Views;
 
 public sealed partial class DevSettingsPage : Page
 {
+    /// <summary>The narrowest page that fits two fields or a full row of actions side by side.</summary>
+    private const double SideBySideMinimumWidth = 560;
+
+    /// <summary>The narrowest page that fits all accent choices in one row.</summary>
+    private const double AccentRowMinimumWidth = 720;
+
+    private readonly UISettings _uiSettings = new();
     private readonly ISettingsService _settingsService;
     private readonly IAppDataCleanupService _cleanupService;
     private readonly IDownloadQueueService _downloadQueue;
@@ -83,6 +91,8 @@ public sealed partial class DevSettingsPage : Page
         SaveStatusText.Text = AutoSave.LastError is null
             ? AutoSave.StatusMessage
             : "Changes could not be saved";
+        SavedIcon.Visibility = AutoSave.LastError is null ? Visibility.Visible : Visibility.Collapsed;
+        SaveFailedIcon.Visibility = AutoSave.LastError is null ? Visibility.Collapsed : Visibility.Visible;
         ToolTipService.SetToolTip(SaveStatusText, AutoSave.LastError?.Message);
         RetrySaveButton.Visibility = AutoSave.LastError is null ? Visibility.Collapsed : Visibility.Visible;
         RetrySaveButton.IsEnabled = !AutoSave.IsSaving;
@@ -90,10 +100,15 @@ public sealed partial class DevSettingsPage : Page
 
     private async void RetrySave_Click(object sender, RoutedEventArgs e) => await AutoSave.FlushAsync();
 
-    private void SectionScrollViewer_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void Page_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (AccentChoices is not null)
-            AccentChoices.MaxColumns = e.NewSize.Width < 640 ? 2 : 4;
+        // Large text runs out of room sooner, so measure the page in units of the text size.
+        var width = e.NewSize.Width / _uiSettings.TextScaleFactor;
+        AccentChoices.MaxColumns = width < AccentRowMinimumWidth ? 2 : 4;
+        var state = width < SideBySideMinimumWidth ? "Narrow"
+            : AdaptiveLayout.IsCompact(XamlRoot) ? "Compact"
+            : "Wide";
+        VisualStateManager.GoToState(this, state, useTransitions: false);
     }
 
     private void SettingsSections_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
@@ -153,7 +168,7 @@ public sealed partial class DevSettingsPage : Page
 
     private async void CleanReset_Click(object sender, RoutedEventArgs e)
     {
-        if (ViewModel.IsUpdateActive || ViewModel.IsToolBusy)
+        if (ViewModel.IsUpdateActive || ViewModel.IsToolBusy || ViewModel.IsGalleryDlBusy)
         {
             await ShowMessageAsync("Reset unavailable", "Cancel the active engine operation and wait for it to finish before resetting DEV app data.");
             return;
@@ -168,7 +183,7 @@ public sealed partial class DevSettingsPage : Page
         }
 
         var resetSettings = new CheckBox { Content = "Reset DEV settings and show setup again", IsChecked = true };
-        var removeTools = new CheckBox { Content = "Remove DEV managed yt-dlp and FFmpeg tools", IsChecked = true };
+        var removeTools = new CheckBox { Content = "Remove DEV managed yt-dlp, gallery-dl, and FFmpeg tools", IsChecked = true };
         var removeUpdates = new CheckBox { Content = "Clear DEV update cache", IsChecked = true };
         var removeDiagnostics = new CheckBox { Content = "Remove DEV crash logs and settings backups", IsChecked = true };
         var dialog = new ContentDialog
@@ -223,7 +238,10 @@ public sealed partial class DevSettingsPage : Page
             }
         }
 
-        var report = _cleanupService.Cleanup(targets);
+        // It would lock the folder, or put files back into it.
+        AppDataCleanupReport report;
+        using (targets.HasFlag(AppDataCleanupTargets.ManagedTools) ? await ViewModel.PauseGalleryDlAsync() : null)
+            report = _cleanupService.Cleanup(targets);
         if (report.Succeeded)
         {
             ViewModel.StatusMessage = "Selected DEV app data was reset successfully.";

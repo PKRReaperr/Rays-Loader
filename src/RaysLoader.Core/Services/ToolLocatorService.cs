@@ -6,6 +6,12 @@ public sealed record ToolPaths(string YtDlp, string Ffmpeg, string Ffprobe, stri
 {
     public string? FfmpegDirectory => Path.GetDirectoryName(Ffmpeg);
     public IReadOnlyList<string> TrustWarnings { get; init; } = [];
+
+    /// <summary>Only Bunkr links need gallery-dl. Empty when it is not installed.</summary>
+    public string GalleryDl { get; init; } = string.Empty;
+
+    /// <summary>The copy that <see cref="GalleryDl"/> would be if that one were not there.</summary>
+    public string GalleryDlFallback { get; init; } = string.Empty;
 }
 
 public interface IToolLocatorService
@@ -43,6 +49,7 @@ public sealed class ToolLocatorService : IToolLocatorService
         // Explicit user-selected paths still take precedence in FindTool.
         var directories = searchDirectories ?? [managedTools, applicationTools, legacyTools];
         var trustWarnings = new List<string>();
+        var galleryDl = FindOptionalTools("gallery-dl.exe", directories).Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToArray();
         return new ToolPaths(
             FindTool(settings.YtDlpPath, "yt-dlp.exe", trustWarnings, directories),
             FindTool(settings.FfmpegPath, "ffmpeg.exe", trustWarnings, directories),
@@ -50,6 +57,8 @@ public sealed class ToolLocatorService : IToolLocatorService
             FindJavaScriptRuntime(directories))
         {
             TrustWarnings = trustWarnings,
+            GalleryDl = galleryDl.ElementAtOrDefault(0) ?? string.Empty,
+            GalleryDlFallback = galleryDl.ElementAtOrDefault(1) ?? string.Empty,
         };
     }
 
@@ -110,12 +119,15 @@ public sealed class ToolLocatorService : IToolLocatorService
         return PathTrust.TryGetTrustedExecutable(candidate, out var executable) ? executable : string.Empty;
     }
 
-    private string FindOptionalTool(string name, params string[] directories)
+    private string FindOptionalTool(string name, params string[] directories) => FindOptionalTools(name, directories).FirstOrDefault(string.Empty);
+
+    /// <summary>Every trusted copy, the preferred one first.</summary>
+    private IEnumerable<string> FindOptionalTools(string name, string[] directories)
     {
         foreach (var directory in directories)
         {
             if (PathTrust.TryGetSafeChildPath(directory, name, out var candidate) &&
-                PathTrust.TryGetTrustedExecutable(candidate, out var trustedCandidate)) return trustedCandidate;
+                PathTrust.TryGetTrustedExecutable(candidate, out var trustedCandidate)) yield return trustedCandidate;
         }
 
         var pathValue = pathProvider() ?? string.Empty;
@@ -123,9 +135,7 @@ public sealed class ToolLocatorService : IToolLocatorService
         {
             if (!PathTrust.TryGetTrustedDirectory(directory, out var trustedDirectory) ||
                 !PathTrust.TryGetSafeChildPath(trustedDirectory, name, out var candidate)) continue;
-            if (PathTrust.TryGetTrustedExecutable(candidate, out var trustedCandidate)) return trustedCandidate;
+            if (PathTrust.TryGetTrustedExecutable(candidate, out var trustedCandidate)) yield return trustedCandidate;
         }
-
-        return string.Empty;
     }
 }

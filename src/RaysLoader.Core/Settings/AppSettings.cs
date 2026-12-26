@@ -64,6 +64,7 @@ public sealed partial class AppSettings : ObservableObject
     [ObservableProperty] private bool automaticallyCheckForUpdates = true;
     [ObservableProperty] private bool automaticallyUpdateYtDlp = true;
     [ObservableProperty] private YtDlpUpdateChannel ytDlpUpdateChannel = YtDlpUpdateChannel.Nightly;
+    [ObservableProperty] private bool automaticallyUpdateGalleryDl = true;
     [ObservableProperty] private string defaultVideoQuality = "best";
     [ObservableProperty] private string defaultContainer = "mp4";
     [ObservableProperty] private string defaultAudioFormat = "mp3";

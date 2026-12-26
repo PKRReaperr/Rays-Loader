@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Threading.Channels;
 using RaysLoader.Models;
 using RaysLoader.Settings;
 
@@ -96,12 +95,15 @@ public interface IDownloadQueueService
 public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposable
 {
     private readonly ObservableCollection<DownloadTask> _downloads = [];
-    private readonly Channel<Entry> _pending = Channel.CreateUnbounded<Entry>(new UnboundedChannelOptions { SingleReader = true });
-    // Guards the entries, every field of an entry, _held, and _shutdown.
+    // Guards the entries, every field of an entry, _waiting, _runningBunkr, _work, _held, and _shutdown.
     private readonly object _sync = new();
+    // Scheduled downloads that have not started, in the order in which they were authorized.
+    private readonly List<Entry> _waiting = [];
     private readonly Dictionary<Guid, Entry> _entries = [];
     // Includes the runs of removed downloads until their processes have ended.
     private readonly HashSet<Run> _running = [];
+    // Bunkr runs one download at a time. The next one waits here, where it takes no slot from others.
+    private Run? _runningBunkr;
     private readonly ConcurrencyGate _slots;
     private readonly IDownloadExecutor _executor;
     private readonly IUiDispatcher _dispatcher;
@@ -111,6 +113,8 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
     private readonly Task _dispatcherTask;
     private AppSettings _observedSettings;
     private TaskCompletionSource _activity = NewSignal();
+    // Completes when the dispatcher may find something to do.
+    private TaskCompletionSource _work = NewSignal();
     private bool _held;
     private Task<IReadOnlyList<string>>? _shutdown;
 
@@ -227,6 +231,7 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
             entry.Latest?.Supersede();
             task.ErrorMessage = string.Empty;
             task.ProgressPercent = 0;
+            task.IsProgressIndeterminate = false;
             task.DownloadSpeed = string.Empty;
             task.Eta = string.Empty;
             task.CurrentOperation = string.Empty;
@@ -362,11 +367,12 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
     {
         entry.Intent = Intent.Start;
         if (entry.IsScheduled) return;
-        if (!_pending.Writer.TryWrite(entry)) throw new InvalidOperationException("The download queue is not accepting new tasks.");
+        _waiting.Add(entry);
         entry.IsScheduled = true;
+        _work.TrySetResult();
     }
 
-    /// <summary>The dispatcher is finished with this entry. It is scheduled again only if a start was authorized meanwhile.</summary>
+    /// <summary>A run of this entry has ended. It is scheduled again only if a start was authorized meanwhile.</summary>
     private void Release(Entry entry)
     {
         entry.IsScheduled = false;
@@ -393,46 +399,70 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
 
     private async Task DispatchAsync(CancellationToken cancellationToken)
     {
-        await foreach (var entry in _pending.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        while (true)
         {
-            // Skipped here so that a stopped download does not wait for a slot.
-            if (TrySkip(entry)) continue;
+            // A slot is only asked for when something can use it.
+            await WaitForWorkAsync(cancellationToken).ConfigureAwait(false);
             await _slots.WaitAsync(cancellationToken).ConfigureAwait(false);
             // Waiting for a slot can take as long as another download, so a Stop, Remove, or
             // Stop All issued meanwhile is honoured instead of starting a cancelled download.
-            if (TryBegin(entry, cancellationToken) is { } run) _ = RunAsync(entry, run);
+            if (TryBegin(cancellationToken) is { } run) _ = RunAsync(run.Entry, run);
             else _slots.Release();
         }
     }
 
-    private bool TrySkip(Entry entry)
+    private async Task WaitForWorkAsync(CancellationToken cancellationToken)
     {
-        lock (_sync)
+        while (true)
         {
-            if (entry.Intent is Intent.Start) return false;
-            Release(entry);
+            Task work;
+            bool skipped, found;
+            lock (_sync)
+            {
+                skipped = SkipWithdrawn();
+                found = FindNext() is not null;
+                if (_work.Task.IsCompleted) _work = NewSignal();
+                work = _work.Task;
+            }
+            if (skipped) SignalActivity();
+            if (found) return;
+            await work.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
-        SignalActivity();
+    }
+
+    /// <summary>Drops downloads that were stopped or removed while they waited.</summary>
+    private bool SkipWithdrawn()
+    {
+        if (_waiting.TrueForAll(entry => entry.Intent is Intent.Start)) return false;
+        foreach (var entry in _waiting.Where(entry => entry.Intent is not Intent.Start)) entry.IsScheduled = false;
+        _waiting.RemoveAll(entry => !entry.IsScheduled);
         return true;
     }
 
+    /// <summary>
+    /// The first download that can start now. Only a Bunkr download can be passed over, while another
+    /// one runs, so the downloads of each provider always start in their own order.
+    /// </summary>
+    private Entry? FindNext() => _shutdown is not null
+        ? null
+        : _waiting.Find(entry => entry.Intent is Intent.Start && (_runningBunkr is null || !IsBunkr(entry)));
+
+    private static bool IsBunkr(Entry entry) => entry.Task.Request.Provider is DownloadProvider.Bunkr;
+
     /// <summary>Uses up the permission to start, so that nothing but a new one can run the download again.</summary>
-    private Run? TryBegin(Entry entry, CancellationToken cancellationToken)
+    private Run? TryBegin(CancellationToken cancellationToken)
     {
         lock (_sync)
         {
-            if (entry.Intent is Intent.Start && _shutdown is null)
-            {
-                entry.Intent = Intent.None;
-                var run = new Run(entry.Task, _dispatcher, CancellationTokenSource.CreateLinkedTokenSource(cancellationToken));
-                entry.Active = entry.Latest = run;
-                _running.Add(run);
-                return run;
-            }
-            Release(entry);
+            if (FindNext() is not { } entry) return null;
+            _waiting.Remove(entry);
+            entry.Intent = Intent.None;
+            var run = new Run(entry, _dispatcher, CancellationTokenSource.CreateLinkedTokenSource(cancellationToken));
+            entry.Active = entry.Latest = run;
+            _running.Add(run);
+            if (IsBunkr(entry)) _runningBunkr = run;
+            return run;
         }
-        SignalActivity();
-        return null;
     }
 
     private async Task RunAsync(Entry entry, Run run)
@@ -467,6 +497,11 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
             lock (_sync)
             {
                 entry.Active = null;
+                if (ReferenceEquals(_runningBunkr, run))
+                {
+                    _runningBunkr = null;
+                    _work.TrySetResult();
+                }
                 // Nobody can retry it any more once it is removed or the app is closing.
                 discard = !_entries.ContainsKey(task.Id) || _shutdown is not null;
                 // It still counts as unfinished until its files are gone.
@@ -523,7 +558,7 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
     {
         public DownloadTask Task { get; } = task;
         public Intent Intent { get; set; } = Intent.Wait;
-        /// <summary>In the channel, waiting for a slot, or running. Keeps a download from being scheduled twice.</summary>
+        /// <summary>Waiting to start, or running. Keeps a download from being scheduled twice.</summary>
         public bool IsScheduled { get; set; }
         /// <summary>The run whose process has not ended yet.</summary>
         public Run? Active { get; set; }
@@ -532,12 +567,13 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
     }
 
     /// <summary>One execution of a download. Its updates are dropped once a retry replaces it.</summary>
-    private sealed class Run(DownloadTask task, IUiDispatcher dispatcher, CancellationTokenSource cancellation) : IUiDispatcher
+    private sealed class Run(Entry entry, IUiDispatcher dispatcher, CancellationTokenSource cancellation) : IUiDispatcher
     {
         private readonly TaskCompletionSource _ended = NewSignal();
         private volatile bool _superseded;
 
-        public DownloadTask Task { get; } = task;
+        public Entry Entry { get; } = entry;
+        public DownloadTask Task => Entry.Task;
         public CancellationToken Token { get; } = cancellation.Token;
         public bool IsSuperseded => _superseded;
         /// <summary>Completes when the process has ended and the queue has finished with the run. It never fails.</summary>

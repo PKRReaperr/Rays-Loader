@@ -8,7 +8,7 @@ namespace RaysLoader.Theming;
 /// </summary>
 public static class AdaptiveLayout
 {
-    /// <summary>The narrowest window that fits the full rail, counters, and table.</summary>
+    /// <summary>The narrowest window that fits the full rail and the table with thumbnails.</summary>
     public const double WideMinimumWidth = 1180;
 
     public static bool IsCompact(double windowWidth) => windowWidth < WideMinimumWidth;

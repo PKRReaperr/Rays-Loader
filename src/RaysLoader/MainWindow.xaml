@@ -2,9 +2,14 @@
     x:Class="RaysLoader.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid x:Name="RootGrid" Background="{ThemeResource RlBackgroundBrush}" ActualThemeChanged="RootGrid_ActualThemeChanged">
+    <Grid x:Name="RootGrid" Background="{ThemeResource RlBackgroundBrush}" ActualThemeChanged="RootGrid_ActualThemeChanged" KeyboardAcceleratorPlacementMode="Hidden">
+        <!-- The shortcuts that the menus name. -->
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="N" Modifiers="Control" Invoked="AddDownload_Invoked" />
+            <KeyboardAccelerator Key="V" Modifiers="Control" Invoked="PasteAndAdd_Invoked" />
+        </Grid.KeyboardAccelerators>
         <Grid.RowDefinitions>
-            <RowDefinition Height="48" />
+            <RowDefinition Height="56" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
@@ -12,138 +17,157 @@
         <Border Grid.Row="0" Background="{ThemeResource RlSurfaceBrush}" BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="0,0,0,1">
             <Grid x:Name="AppTitleBar">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition x:Name="BrandColumn" Width="Auto" MinWidth="240" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Image x:Name="AppLogo" Width="22" Height="22" Margin="16,0,10,0" />
-                <TextBlock
-                    x:Name="AppNameText"
-                    Grid.Column="1"
-                    VerticalAlignment="Center"
-                    FontSize="13"
-                    FontWeight="ExtraBold"
-                    FontStretch="SemiExpanded"
-                    CharacterSpacing="40" />
-                <MenuBar Grid.Column="2" Margin="18,0,0,0" VerticalAlignment="Center">
-                    <MenuBarItem Title="File">
+                <StackPanel Margin="20,0,8,0" Orientation="Horizontal" Spacing="8">
+                    <Image x:Name="AppLogo" Width="24" Height="24" VerticalAlignment="Center" />
+                    <TextBlock x:Name="AppNameText" VerticalAlignment="Center" Style="{StaticResource RlTableTextStyle}" FontWeight="SemiBold" />
+                </StackPanel>
+                <MenuBar Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
+                    <MenuBar.Resources>
+                        <!-- The button inside each menu title, which the app's own button style would make bold. -->
+                        <Style TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                            <Setter Property="FontFamily" Value="{StaticResource RlUiFont}" />
+                        </Style>
+                    </MenuBar.Resources>
+                    <!-- Only what the sidebar and the pages do not offer, or what is useful from every page. -->
+                    <MenuBarItem Title="File" CornerRadius="{StaticResource RlSmallCornerRadius}">
                         <MenuFlyoutItem Text="Add download" KeyboardAcceleratorTextOverride="Ctrl+N" Click="AddDownload_Click" />
+                        <MenuFlyoutItem Text="Paste link and add" KeyboardAcceleratorTextOverride="Ctrl+V" Click="PasteAndAdd_Click" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="Open download folder" Click="OpenDownloadFolder_Click" />
                         <MenuFlyoutSeparator />
                         <MenuFlyoutItem Text="Exit" Click="Exit_Click" />
                     </MenuBarItem>
-                    <MenuBarItem Title="Edit">
-                        <MenuFlyoutItem Text="Paste and add" KeyboardAcceleratorTextOverride="Ctrl+V" Click="PasteAndAdd_Click" />
-                    </MenuBarItem>
-                    <MenuBarItem Title="View">
-                        <MenuFlyoutItem Text="Downloads" Click="ShowDownloads_Click" />
-                        <MenuFlyoutItem Text="Settings" Click="ShowSettings_Click" />
-                    </MenuBarItem>
-                    <MenuBarItem Title="Downloads">
-                        <MenuFlyoutItem Text="Retry all failed" Click="RetryAll_Click" />
-                        <MenuFlyoutItem Text="Stop all" Click="StopAll_Click" />
-                    </MenuBarItem>
-                    <MenuBarItem Title="Help">
-                        <MenuFlyoutItem Text="Supported sites" Click="ShowSupportedSites_Click" />
+                    <MenuBarItem Title="Help" CornerRadius="{StaticResource RlSmallCornerRadius}">
                         <MenuFlyoutItem Text="Getting started" Click="GettingStarted_Click" />
                         <MenuFlyoutSeparator />
-                        <MenuFlyoutSubItem Text="Send feedback">
-                            <MenuFlyoutItem Text="Report a bug" Click="ReportBug_Click" />
-                            <MenuFlyoutItem Text="Suggest a feature" Click="SuggestFeature_Click" />
-                            <MenuFlyoutSeparator />
-                            <MenuFlyoutItem Text="View feedback" Click="ViewFeedback_Click" />
-                        </MenuFlyoutSubItem>
-                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="Report a bug" Click="ReportBug_Click" />
+                        <MenuFlyoutItem Text="Suggest a feature" Click="SuggestFeature_Click" />
+                        <MenuFlyoutItem Text="View feedback" Click="ViewFeedback_Click" />
+                        <MenuFlyoutSeparator x:Name="AppUpdatesSeparator" />
                         <MenuFlyoutItem x:Name="AppUpdatesMenuItem" Text="Check for updates" Click="CheckForUpdates_Click" />
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Text="About Ray's Loader" Click="ShowAbout_Click" />
                     </MenuBarItem>
                 </MenuBar>
-                <Grid x:Name="TitleBarDragRegion" Grid.Column="3" Background="Transparent">
-                    <StackPanel Margin="20,0,150,0" Orientation="Horizontal" Spacing="18" VerticalAlignment="Center">
-                        <Border
-                            x:Name="DevelopmentBadge"
-                            Padding="7,3"
-                            VerticalAlignment="Center"
-                            Background="{ThemeResource RlAccentFillBrush}"
-                            Visibility="Collapsed">
-                            <TextBlock
-                                FontFamily="{StaticResource RlMonoStrongFont}"
-                                FontSize="10"
-                                FontWeight="SemiBold"
-                                CharacterSpacing="120"
-                                Foreground="{ThemeResource RlAccentInkBrush}"
-                                Text="DEV PREVIEW" />
-                        </Border>
-                    </StackPanel>
-                    <TextBlock
-                        x:Name="QueueStatusText"
-                        Margin="0,0,150,0"
-                        HorizontalAlignment="Right"
+                <!-- The right margin keeps the badge clear of the caption buttons. -->
+                <Grid x:Name="TitleBarDragRegion" Grid.Column="2" Background="Transparent">
+                    <Border
+                        x:Name="DevelopmentBadge"
+                        Margin="16,0,152,0"
+                        Padding="8,4"
+                        HorizontalAlignment="Left"
                         VerticalAlignment="Center"
-                        Style="{StaticResource RlLabelTextStyle}"
-                        FontSize="10"
-                        AutomationProperties.AccessibilityView="Raw">
-                        <Run Text="{Binding RunningCount, Converter={StaticResource TwoDigitConverter}}" /><Run Text=" RUNNING / " /><Run Text="{Binding QueuedCount, Converter={StaticResource TwoDigitConverter}}" /><Run Text=" QUEUED" />
-                    </TextBlock>
+                        Background="{ThemeResource RlTextBrush}"
+                        CornerRadius="{StaticResource RlSmallCornerRadius}"
+                        Visibility="Collapsed">
+                        <!-- Filled, so that a DEV window is never mistaken for the public app. -->
+                        <TextBlock Style="{StaticResource RlMetadataTextStyle}" FontWeight="SemiBold" Foreground="{ThemeResource RlSurfaceBrush}" Text="DEV PREVIEW" />
+                    </Border>
                 </Grid>
             </Grid>
         </Border>
 
+        <!-- A closed info bar still takes its margin, so it is hidden as well. -->
         <StackPanel Grid.Row="1">
             <InfoBar
                 x:Name="UpdateInfoBar"
-                Margin="12,8,12,0"
+                Visibility="{x:Bind UpdateInfoBar.IsOpen, Mode=OneWay}"
+                Margin="16,8,16,0"
+                CornerRadius="{StaticResource RlMediumCornerRadius}"
+                FontFamily="{StaticResource RlUiFont}"
                 IsClosable="True"
                 IsOpen="False"
                 Severity="Informational">
                 <InfoBar.ActionButton>
-                    <Button Content="Open updates" Click="OpenUpdates_Click" />
+                    <Button Height="32" MinHeight="32" Padding="12,0" Style="{StaticResource RlSecondaryButtonStyle}" Content="Open updates" Click="OpenUpdates_Click" />
                 </InfoBar.ActionButton>
             </InfoBar>
             <!-- An update that waits for downloads to finish. -->
             <InfoBar
                 x:Name="InstallInfoBar"
-                Margin="12,8,12,0"
+                Visibility="{x:Bind InstallInfoBar.IsOpen, Mode=OneWay}"
+                Margin="16,8,16,0"
+                CornerRadius="{StaticResource RlMediumCornerRadius}"
+                FontFamily="{StaticResource RlUiFont}"
                 IsClosable="False"
                 IsOpen="False"
                 Severity="Informational">
                 <InfoBar.ActionButton>
-                    <Button x:Name="CancelInstallButton" Content="Cancel installation" Click="CancelInstall_Click" />
+                    <Button x:Name="CancelInstallButton" Height="32" MinHeight="32" Padding="12,0" Style="{StaticResource RlSecondaryButtonStyle}" Content="Cancel installation" Click="CancelInstall_Click" />
                 </InfoBar.ActionButton>
             </InfoBar>
         </StackPanel>
 
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="RailColumn" Width="220" />
+                <ColumnDefinition x:Name="RailColumn" Width="240" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
             <Border Background="{ThemeResource RlSurfaceBrush}" BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="0,0,1,0">
-                <Grid x:Name="Rail" Padding="0,20,0,14" RowSpacing="0">
+                <Grid x:Name="Rail" Padding="0,12" RowSpacing="12">
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <!-- Download filters: everything, then one row per status. -->
-                    <StackPanel AutomationProperties.Name="Download filters">
-                        <TextBlock Margin="20,0,20,8" Style="{StaticResource RlLabelTextStyle}" FontSize="10" Text="DOWNLOADS" />
-                        <RadioButton x:Name="AllItem" Style="{StaticResource RlRailItemStyle}" GroupName="Navigation" CommandParameter="All" Content="All" Tag="{Binding AllCount}" Checked="Rail_Checked" AutomationProperties.Name="All downloads" />
-
-                        <Rectangle Height="1" Margin="20,12,20,14" Fill="{ThemeResource RlRuleBrush}" />
-                        <TextBlock Margin="20,0,20,6" Style="{StaticResource RlLabelTextStyle}" FontSize="10" Text="BY STATUS" />
-                        <RadioButton Style="{StaticResource RlRailItemStyle}" GroupName="Navigation" CommandParameter="Running" Content="Running" Tag="{Binding RunningCount}" Checked="Rail_Checked" AutomationProperties.Name="Running downloads" />
-                        <RadioButton Style="{StaticResource RlRailItemStyle}" GroupName="Navigation" CommandParameter="Queued" Content="Queued" Tag="{Binding QueuedCount}" Checked="Rail_Checked" AutomationProperties.Name="Queued downloads" />
-                        <RadioButton Style="{StaticResource RlRailItemStyle}" GroupName="Navigation" CommandParameter="Completed" Content="Completed" Tag="{Binding CompletedCount}" Checked="Rail_Checked" AutomationProperties.Name="Completed downloads" />
-                        <RadioButton Style="{StaticResource RlRailItemStyle}" GroupName="Navigation" CommandParameter="Failed" Content="Failed" Tag="{Binding FailedCount}" Checked="Rail_Checked" AutomationProperties.Name="Failed downloads" />
-                    </StackPanel>
-                    <StackPanel Grid.Row="2">
-                        <RadioButton x:Name="SupportedSitesItem" Style="{StaticResource RlRailItemStyle}" MinHeight="40" FontSize="13" GroupName="Navigation" CommandParameter="SupportedSites" Content="Supported sites" Checked="Rail_Checked" />
-                        <RadioButton x:Name="SettingsNavigationItem" Style="{StaticResource RlRailItemStyle}" MinHeight="40" FontSize="13" GroupName="Navigation" CommandParameter="Settings" Content="Settings" Checked="Rail_Checked" />
-                        <RadioButton x:Name="AboutItem" Style="{StaticResource RlRailItemStyle}" MinHeight="40" FontSize="13" GroupName="Navigation" CommandParameter="About" Content="About" Checked="Rail_Checked" AutomationProperties.Name="About Ray's Loader" />
-                        <TextBlock x:Name="VersionText" Margin="20,14,20,0" Style="{StaticResource RlLabelTextStyle}" FontSize="10" />
+                    <!-- Download filters: everything, then one row per status. They scroll when the window is too low for them. -->
+                    <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="4" AutomationProperties.Name="Download filters">
+                            <RadioButton x:Name="AllItem" Style="{StaticResource RlRailItemStyle}" GroupName="Navigation" CommandParameter="All" Tag="{Binding AllCount}" Checked="Rail_Checked" AutomationProperties.Name="All downloads">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <FontIcon FontSize="16" Glyph="&#xE8FD;" />
+                                    <TextBlock FontFamily="{StaticResource RlUiFont}" Text="All downloads" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton Style="{StaticResource RlRailItemStyle}" GroupName="Navigation" CommandParameter="Running" Tag="{Binding RunningCount}" Checked="Rail_Checked" AutomationProperties.Name="Running downloads">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <FontIcon FontSize="16" Glyph="&#xE896;" />
+                                    <TextBlock FontFamily="{StaticResource RlUiFont}" Text="Running" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton Style="{StaticResource RlRailItemStyle}" GroupName="Navigation" CommandParameter="Queued" Tag="{Binding QueuedCount}" Checked="Rail_Checked" AutomationProperties.Name="Queued downloads">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <FontIcon FontSize="16" Glyph="&#xE823;" />
+                                    <TextBlock FontFamily="{StaticResource RlUiFont}" Text="Queued" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton Style="{StaticResource RlRailItemStyle}" GroupName="Navigation" CommandParameter="Completed" Tag="{Binding CompletedCount}" Checked="Rail_Checked" AutomationProperties.Name="Completed downloads">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <FontIcon FontSize="16" Glyph="&#xE73E;" />
+                                    <TextBlock FontFamily="{StaticResource RlUiFont}" Text="Completed" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton Style="{StaticResource RlRailItemStyle}" GroupName="Navigation" CommandParameter="Failed" Tag="{Binding FailedCount}" Checked="Rail_Checked" AutomationProperties.Name="Failed downloads">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <FontIcon FontSize="16" Glyph="&#xEA39;" />
+                                    <TextBlock FontFamily="{StaticResource RlUiFont}" Text="Failed" />
+                                </StackPanel>
+                            </RadioButton>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <StackPanel Grid.Row="1" Spacing="4">
+                        <Rectangle Height="1" Margin="20,0,20,8" Fill="{ThemeResource RlRuleBrush}" />
+                        <RadioButton x:Name="SupportedSitesItem" Style="{StaticResource RlRailItemStyle}" GroupName="Navigation" CommandParameter="SupportedSites" Checked="Rail_Checked" AutomationProperties.Name="Supported sites">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <FontIcon FontSize="16" Glyph="&#xE774;" />
+                                <TextBlock FontFamily="{StaticResource RlUiFont}" Text="Supported sites" />
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="SettingsNavigationItem" Style="{StaticResource RlRailItemStyle}" GroupName="Navigation" CommandParameter="Settings" Checked="Rail_Checked" AutomationProperties.Name="Settings">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <FontIcon FontSize="16" Glyph="&#xE713;" />
+                                <TextBlock FontFamily="{StaticResource RlUiFont}" Text="Settings" />
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="AboutItem" Style="{StaticResource RlRailItemStyle}" GroupName="Navigation" CommandParameter="About" Checked="Rail_Checked" AutomationProperties.Name="About Ray's Loader">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <FontIcon FontSize="16" Glyph="&#xE946;" />
+                                <TextBlock FontFamily="{StaticResource RlUiFont}" Text="About" />
+                            </StackPanel>
+                        </RadioButton>
+                        <TextBlock x:Name="VersionText" Margin="20,8,20,0" Style="{StaticResource RlMetadataTextStyle}" />
                     </StackPanel>
                 </Grid>
             </Border>

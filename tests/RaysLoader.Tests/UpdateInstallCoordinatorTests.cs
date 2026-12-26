@@ -400,6 +400,106 @@ public sealed class UpdateInstallCoordinatorTests : IAsyncDisposable
         Assert.True(_queue.TryHoldForInstall());
     }
 
+    public enum Ending { Launched, PreparationFailed, LaunchFailed, Cancelled }
+
+    /// <summary>Everything that could start gallery-dl's maintenance again tries to, while the settings are saved and while the installer starts.</summary>
+    [Theory]
+    [InlineData(Ending.Launched)]
+    [InlineData(Ending.PreparationFailed)]
+    [InlineData(Ending.LaunchFailed)]
+    [InlineData(Ending.Cancelled)]
+    public async Task ToolMaintenanceRestsUntilTheInstallerHasStartedOrFailed(Ending ending)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "RaysLoader.Tests", Guid.NewGuid().ToString("N"));
+        var tool = Path.Combine(root, "tools", "gallery-dl.exe");
+        var codeberg = new FakeCodeberg();
+        var processes = new FakeGalleryDlProcesses();
+        var settings = new StubSettingsService { SettingsDirectory = root };
+        var galleryDl = new GalleryDlMaintenanceService(
+            processes, new ToolLocatorService([Path.GetDirectoryName(tool)!], () => null), settings, new BunkrRequestGate(),
+            new GalleryDlReleaseSource(codeberg, new GalleryDlDownloadLimits(), (_, _) => Task.CompletedTask), Timeout, Timeout);
+        var preparing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var prepared = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var coordinator = new UpdateInstallCoordinator(_updates, _queue, token =>
+        {
+            preparing.SetResult();
+            return prepared.Task.WaitAsync(token);
+        }, galleryDl.PauseAsync);
+        _updates.LaunchGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (ending is Ending.LaunchFailed) _updates.LaunchError = new InvalidDataException("The installer checksum does not match.");
+        try
+        {
+            // One is running already.
+            var (asked, allow) = codeberg.Hold(codeberg.ExeUrl);
+            var startup = galleryDl.UpdateAtStartupAsync();
+            await asked.WaitAsync(Timeout);
+            var install = coordinator.InstallAsync(RecordingUpdateService.Update, "installer.exe");
+            await preparing.Task.WaitAsync(Timeout);
+            allow.SetResult();
+            await Assert.ThrowsAsync<GalleryDlException>(() => startup);
+            var requests = codeberg.Requests.Count;
+
+            await AssertRestingAsync();
+            if (ending is Ending.PreparationFailed) prepared.SetResult("The disk is full.");
+            else
+            {
+                prepared.SetResult(null);
+                await _updates.LaunchStarted.Task.WaitAsync(Timeout);
+                await AssertRestingAsync();
+                if (ending is Ending.Cancelled) coordinator.Cancel();
+                else _updates.LaunchGate.SetResult();
+            }
+
+            await install.WaitAsync(Timeout);
+            Assert.Equal(ending is Ending.Launched, coordinator.State is UpdateInstallState.Launched);
+            if (ending is Ending.Launched)
+            {
+                await AssertRestingAsync();
+                await galleryDl.ShutDownAsync().WaitAsync(Timeout);
+                await AssertRestingAsync();
+            }
+            else
+            {
+                Assert.Equal(tool, await galleryDl.EnsureAvailableAsync().WaitAsync(Timeout));
+                Assert.Equal("1.32.23", (await galleryDl.CheckStatusAsync().WaitAsync(Timeout)).Version);
+            }
+
+            async Task AssertRestingAsync()
+            {
+                await Assert.ThrowsAsync<GalleryDlException>(() => galleryDl.CheckAndUpdateAsync());
+                await Assert.ThrowsAsync<GalleryDlException>(() => galleryDl.CheckStatusAsync());
+                Assert.Equal(string.Empty, await galleryDl.EnsureAvailableAsync());
+                Assert.Equal(requests, codeberg.Requests.Count);
+                Assert.Empty(processes.Requests);
+                Assert.Empty(Directory.GetFileSystemEntries(Path.GetDirectoryName(tool)!));
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task WaitingForDownloadsDoesNotPauseTools()
+    {
+        var pauses = 0;
+        var coordinator = new UpdateInstallCoordinator(_updates, _queue, pauseToolsAsync: _ =>
+        {
+            pauses++;
+            return Task.FromResult<IDisposable>(new MemoryStream());
+        });
+        var running = await StartAsync("running");
+
+        await coordinator.InstallAsync(RecordingUpdateService.Update, "installer.exe");
+        Assert.Equal(UpdateInstallState.Waiting, coordinator.State);
+        Assert.Equal(0, pauses);
+
+        _executor.Finish(running);
+        await WaitUntilAsync(() => coordinator.State is UpdateInstallState.Launched);
+        Assert.Equal(1, pauses);
+    }
+
     [Fact]
     public async Task ADeferredInstallationSurvivesLeavingTheSettingsPage()
     {
@@ -448,7 +548,7 @@ public sealed class UpdateInstallCoordinatorTests : IAsyncDisposable
         return _coordinator.InstallAsync(RecordingUpdateService.Update, "installer.exe");
     }
 
-    private SettingsViewModel CreateSettings() => new(new StubSettingsService(), _updates, new StubToolMaintenanceService(), _coordinator);
+    private SettingsViewModel CreateSettings() => new(new StubSettingsService(), _updates, new StubToolMaintenanceService(), new FakeGalleryDl(() => string.Empty), _coordinator, new ImmediateUiDispatcher());
 
     private async Task<DownloadTask> StartAsync(string name)
     {
@@ -547,7 +647,7 @@ public sealed class UpdateInstallCoordinatorTests : IAsyncDisposable
     private sealed class StubSettingsService : ISettingsService
     {
         public AppSettings Current { get; } = new() { MaximumSimultaneousDownloads = 4 };
-        public string SettingsDirectory => Path.GetTempPath();
+        public string SettingsDirectory { get; init; } = Path.GetTempPath();
         public Task<AppSettings> LoadAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current);
         public Task SaveAsync(AppSettings settings, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task ResetAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;

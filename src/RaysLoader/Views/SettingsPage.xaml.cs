@@ -92,7 +92,7 @@ public sealed partial class SettingsPage : Page
         }
 
         var resetSettings = new CheckBox { Content = "Reset settings and show setup again", IsChecked = true };
-        var removeTools = new CheckBox { Content = "Remove managed yt-dlp and FFmpeg tools", IsChecked = true };
+        var removeTools = new CheckBox { Content = "Remove managed yt-dlp, gallery-dl, and FFmpeg tools", IsChecked = true };
         var removeUpdates = new CheckBox { Content = "Clear update cache and rollback installers", IsChecked = true };
         var removeDiagnostics = new CheckBox { Content = "Remove crash logs and settings backups", IsChecked = true };
         var removeLegacy = new CheckBox { Content = "Remove legacy YtDlpGui app data", IsChecked = false };
@@ -145,7 +145,10 @@ public sealed partial class SettingsPage : Page
             }
         }
 
-        var report = _cleanupService.Cleanup(targets);
+        // It would lock the folder, or put files back into it.
+        AppDataCleanupReport report;
+        using (targets.HasFlag(AppDataCleanupTargets.ManagedTools) ? await ViewModel.PauseGalleryDlAsync() : null)
+            report = _cleanupService.Cleanup(targets);
 
         if (report.Succeeded)
         {

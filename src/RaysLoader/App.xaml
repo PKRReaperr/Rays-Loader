@@ -11,9 +11,9 @@
 
 
             <!--
-                Ray's Loader design system ("Grid").
+                Ray's Loader design system.
                 Rl* brushes are the app's own tokens. The Fluent keys below them are
-                overridden so stock controls pick up the same flat, sharp look.
+                overridden so stock controls pick up the same quiet look.
                 Accent brushes are recoloured at runtime by Theming/AccentPalette.cs.
             -->
             <ResourceDictionary.ThemeDictionaries>
@@ -25,6 +25,9 @@
                     <SolidColorBrush x:Key="RlRuleBrush" Color="#262626" />
                     <SolidColorBrush x:Key="RlRuleSoftBrush" Color="#1C1C1C" />
                     <SolidColorBrush x:Key="RlRuleStrongBrush" Color="#3A3A3A" />
+                    <SolidColorBrush x:Key="RlProgressTrackBrush" Color="#3A3A3A" />
+                    <!-- Edges of fields and choices, at least 3 to 1 against every surface. -->
+                    <SolidColorBrush x:Key="RlControlStrokeBrush" Color="#6B6B6B" />
                     <SolidColorBrush x:Key="RlGridLineBrush" Color="#151515" />
                     <SolidColorBrush x:Key="RlTickOffBrush" Color="#222222" />
                     <SolidColorBrush x:Key="RlTextBrush" Color="#EDEDED" />
@@ -33,6 +36,7 @@
                     <SolidColorBrush x:Key="RlInverseBrush" Color="#EDEDED" />
                     <SolidColorBrush x:Key="RlOnInverseBrush" Color="#0B0B0B" />
                     <SolidColorBrush x:Key="RlDangerBrush" Color="#FF6B6B" />
+                    <SolidColorBrush x:Key="RlSuccessBrush" Color="#6CCB5F" />
                     <SolidColorBrush x:Key="RlAccentFillBrush" Color="#B8FF1F" />
                     <SolidColorBrush x:Key="RlAccentInkBrush" Color="#0A0A0A" />
                     <SolidColorBrush x:Key="RlAccentLineBrush" Color="#B8FF1F" />
@@ -53,6 +57,8 @@
                     <SolidColorBrush x:Key="LayerOnMicaBaseAltFillColorDefaultBrush" Color="#0E0E0E" />
                     <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#0E0E0E" />
                     <SolidColorBrush x:Key="CardBackgroundFillColorSecondaryBrush" Color="#141414" />
+                    <SolidColorBrush x:Key="ContentDialogBackground" Color="#141414" />
+                    <SolidColorBrush x:Key="ContentDialogBorderBrush" Color="#3A3A3A" />
                     <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#262626" />
                     <SolidColorBrush x:Key="CardStrokeColorDefaultSolidBrush" Color="#262626" />
                     <SolidColorBrush x:Key="DividerStrokeColorDefaultBrush" Color="#262626" />
@@ -91,6 +97,9 @@
                     <SolidColorBrush x:Key="AccentAAFillColorSecondaryBrush" Color="#B8FF1F" Opacity="0.9" />
                     <SolidColorBrush x:Key="AccentAAFillColorTertiaryBrush" Color="#B8FF1F" Opacity="0.8" />
                     <SolidColorBrush x:Key="AccentControlElevationBorderBrush" Color="#B8FF1F" />
+                    <!-- The edge of the stock accent button, which dialogs use. -->
+                    <StaticResource x:Key="AccentButtonBorderBrush" ResourceKey="AccentControlElevationBorderBrush" />
+                    <StaticResource x:Key="AccentButtonBorderBrushPointerOver" ResourceKey="AccentControlElevationBorderBrush" />
                     <SolidColorBrush x:Key="SystemFillColorAttentionBrush" Color="#B8FF1F" />
                     <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#0A0A0A" />
                     <SolidColorBrush x:Key="TextOnAccentFillColorSecondaryBrush" Color="#0A0A0A" Opacity="0.8" />
@@ -105,6 +114,9 @@
                     <SolidColorBrush x:Key="RlRuleBrush" Color="#C9C8C1" />
                     <SolidColorBrush x:Key="RlRuleSoftBrush" Color="#DAD9D2" />
                     <SolidColorBrush x:Key="RlRuleStrongBrush" Color="#9C9B94" />
+                    <SolidColorBrush x:Key="RlProgressTrackBrush" Color="#9C9B94" />
+                    <!-- Edges of fields and choices, at least 3 to 1 against every surface. -->
+                    <SolidColorBrush x:Key="RlControlStrokeBrush" Color="#7A7974" />
                     <SolidColorBrush x:Key="RlGridLineBrush" Color="#E6E5DF" />
                     <SolidColorBrush x:Key="RlTickOffBrush" Color="#D6D5CE" />
                     <SolidColorBrush x:Key="RlTextBrush" Color="#0B0B0B" />
@@ -113,6 +125,7 @@
                     <SolidColorBrush x:Key="RlInverseBrush" Color="#0B0B0B" />
                     <SolidColorBrush x:Key="RlOnInverseBrush" Color="#F2F1EC" />
                     <SolidColorBrush x:Key="RlDangerBrush" Color="#B80F0F" />
+                    <SolidColorBrush x:Key="RlSuccessBrush" Color="#0F6B0F" />
                     <SolidColorBrush x:Key="RlAccentFillBrush" Color="#B8FF1F" />
                     <SolidColorBrush x:Key="RlAccentInkBrush" Color="#0A0A0A" />
                     <SolidColorBrush x:Key="RlAccentLineBrush" Color="#4C8A00" />
@@ -131,6 +144,8 @@
                     <SolidColorBrush x:Key="LayerOnMicaBaseAltFillColorDefaultBrush" Color="#EAE9E3" />
                     <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#FBFAF7" />
                     <SolidColorBrush x:Key="CardBackgroundFillColorSecondaryBrush" Color="#EAE9E3" />
+                    <SolidColorBrush x:Key="ContentDialogBackground" Color="#FBFAF7" />
+                    <SolidColorBrush x:Key="ContentDialogBorderBrush" Color="#9C9B94" />
                     <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#C9C8C1" />
                     <SolidColorBrush x:Key="CardStrokeColorDefaultSolidBrush" Color="#C9C8C1" />
                     <SolidColorBrush x:Key="DividerStrokeColorDefaultBrush" Color="#C9C8C1" />
@@ -168,10 +183,46 @@
                     <SolidColorBrush x:Key="AccentAAFillColorSecondaryBrush" Color="#B8FF1F" Opacity="0.9" />
                     <SolidColorBrush x:Key="AccentAAFillColorTertiaryBrush" Color="#B8FF1F" Opacity="0.8" />
                     <SolidColorBrush x:Key="AccentControlElevationBorderBrush" Color="#4C8A00" />
+                    <!-- The edge of the stock accent button, which dialogs use. -->
+                    <StaticResource x:Key="AccentButtonBorderBrush" ResourceKey="AccentControlElevationBorderBrush" />
+                    <StaticResource x:Key="AccentButtonBorderBrushPointerOver" ResourceKey="AccentControlElevationBorderBrush" />
                     <SolidColorBrush x:Key="SystemFillColorAttentionBrush" Color="#4C8A00" />
                     <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#0A0A0A" />
                     <SolidColorBrush x:Key="TextOnAccentFillColorSecondaryBrush" Color="#0A0A0A" Opacity="0.8" />
                     <SolidColorBrush x:Key="TextOnAccentFillColorSelectedTextBrush" Color="#0A0A0A" />
+                </ResourceDictionary>
+
+                <!--
+                    High contrast: the app's tokens follow the user's system colors. The Fluent
+                    keys are left out, so stock controls keep the framework's own values.
+                -->
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="RlBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="RlSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="RlRaisedBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="RlSelectedBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="RlRuleBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="RlRuleSoftBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="RlRuleStrongBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="RlProgressTrackBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="RlControlStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="RlGridLineBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="RlTickOffBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+                    <SolidColorBrush x:Key="RlTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="RlTextSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="RlTextMutedBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="RlInverseBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="RlOnInverseBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                    <SolidColorBrush x:Key="RlDangerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="RlSuccessBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="RlAccentFillBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="RlAccentInkBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                    <SolidColorBrush x:Key="RlAccentLineBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="RlAccentTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="RlAccentSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="SettingsSectionLabelBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="SettingsSectionBodyBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="SettingsSectionDividerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
@@ -180,6 +231,8 @@
             <converters:StringPresenceConverter x:Key="StringPresenceConverter" />
             <converters:StringPresenceToVisibilityConverter x:Key="StringPresenceToVisibilityConverter" />
             <converters:NullableImageSourceConverter x:Key="NullableImageSourceConverter" />
+            <converters:PreviewImageConverter x:Key="PreviewImageConverter" />
+            <converters:BunkrMediaKindToGlyphConverter x:Key="BunkrMediaKindToGlyphConverter" />
             <converters:DownloadStateToGlyphConverter x:Key="DownloadStateToGlyphConverter" />
             <converters:DownloadStateToBrushConverter x:Key="DownloadStateToBrushConverter" />
             <converters:DownloadStateToLabelConverter x:Key="DownloadStateToLabelConverter" />
@@ -187,100 +240,108 @@
             <converters:DownloadStateToneVisibilityConverter x:Key="DownloadStateToneVisibilityConverter" />
             <converters:UppercaseConverter x:Key="UppercaseConverter" />
             <converters:TwoDigitConverter x:Key="TwoDigitConverter" />
-            <converters:ZeroCountToOpacityConverter x:Key="ZeroCountToOpacityConverter" />
+            <converters:CountToVisibilityConverter x:Key="CountToVisibilityConverter" />
             <converters:AccentColorToBrushConverter x:Key="AccentColorToBrushConverter" />
             <converters:AccentColorToLabelConverter x:Key="AccentColorToLabelConverter" />
 
-            <!-- Sharp corners everywhere. -->
-            <CornerRadius x:Key="ControlCornerRadius">0</CornerRadius>
-            <CornerRadius x:Key="OverlayCornerRadius">0</CornerRadius>
+            <!-- Shape: 6 for small controls and fields, 10 for buttons, panels and flyouts, 16 for dialogs. -->
+            <CornerRadius x:Key="RlSmallCornerRadius">6</CornerRadius>
+            <CornerRadius x:Key="RlMediumCornerRadius">10</CornerRadius>
+            <CornerRadius x:Key="RlLargeCornerRadius">16</CornerRadius>
+            <!-- The two halves of an open disclosure. -->
+            <CornerRadius x:Key="RlMediumTopCornerRadius">10,10,0,0</CornerRadius>
+            <CornerRadius x:Key="RlMediumBottomCornerRadius">0,0,10,10</CornerRadius>
+            <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+            <CornerRadius x:Key="OverlayCornerRadius">10</CornerRadius>
 
-            <!-- Type. Archivo carries headings and UI; IBM Plex Mono is for data and lists only. -->
-            <FontFamily x:Key="RlSansFont">ms-appx:///Assets/Fonts/Archivo.ttf#Archivo</FontFamily>
+            <!-- Stock text and number fields: 40 high, with the line of text centered. -->
+            <x:Double x:Key="TextControlThemeMinHeight">40</x:Double>
+            <Thickness x:Key="TextControlThemePadding">12,9,8,9</Thickness>
+
+            <!-- Type. The Windows UI family carries everything; IBM Plex Mono is for data such as logs and paths. -->
+            <FontFamily x:Key="RlUiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+            <FontFamily x:Key="RlUiDisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
+            <FontFamily x:Key="RlSansFont">Segoe UI Variable Text, Segoe UI</FontFamily>
             <FontFamily x:Key="RlMonoFont">ms-appx:///Assets/Fonts/IBMPlexMono-Regular.ttf#IBM Plex Mono</FontFamily>
             <FontFamily x:Key="RlMonoStrongFont">ms-appx:///Assets/Fonts/IBMPlexMono-SemiBold.ttf#IBM Plex Mono</FontFamily>
-            <FontFamily x:Key="ContentControlThemeFontFamily">ms-appx:///Assets/Fonts/Archivo.ttf#Archivo</FontFamily>
+            <FontFamily x:Key="ContentControlThemeFontFamily">Segoe UI Variable Text, Segoe UI</FontFamily>
 
             <Style TargetType="TextBlock">
-                <Setter Property="FontFamily" Value="{StaticResource RlSansFont}" />
+                <Setter Property="FontFamily" Value="{StaticResource RlUiFont}" />
             </Style>
+            <!-- 24/32: page titles. -->
             <Style x:Key="RlDisplayTextStyle" TargetType="TextBlock">
-                <Setter Property="FontFamily" Value="{StaticResource RlSansFont}" />
-                <Setter Property="FontSize" Value="60" />
-                <Setter Property="FontWeight" Value="Black" />
-                <Setter Property="FontStretch" Value="Expanded" />
-                <Setter Property="CharacterSpacing" Value="-20" />
-                <Setter Property="LineHeight" Value="54" />
-                <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
+                <Setter Property="FontFamily" Value="{StaticResource RlUiDisplayFont}" />
+                <Setter Property="FontSize" Value="24" />
+                <Setter Property="LineHeight" Value="32" />
+                <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="Foreground" Value="{ThemeResource RlTextBrush}" />
-                <Setter Property="TextWrapping" Value="NoWrap" />
             </Style>
+            <!-- 20/28: dialog titles and the headings of a page. -->
             <Style x:Key="RlTitleTextStyle" TargetType="TextBlock">
-                <Setter Property="FontFamily" Value="{StaticResource RlSansFont}" />
-                <Setter Property="FontSize" Value="26" />
-                <Setter Property="FontWeight" Value="ExtraBold" />
-                <Setter Property="FontStretch" Value="Expanded" />
+                <Setter Property="FontFamily" Value="{StaticResource RlUiDisplayFont}" />
+                <Setter Property="FontSize" Value="20" />
+                <Setter Property="LineHeight" Value="28" />
+                <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="Foreground" Value="{ThemeResource RlTextBrush}" />
                 <Setter Property="TextWrapping" Value="Wrap" />
             </Style>
+            <!-- 18/24: titles of panels and sections. -->
             <Style x:Key="RlSectionTitleTextStyle" TargetType="TextBlock">
-                <Setter Property="FontFamily" Value="{StaticResource RlSansFont}" />
-                <Setter Property="FontSize" Value="15" />
-                <Setter Property="FontWeight" Value="Bold" />
-                <Setter Property="FontStretch" Value="SemiExpanded" />
+                <Setter Property="FontFamily" Value="{StaticResource RlUiFont}" />
+                <Setter Property="FontSize" Value="18" />
+                <Setter Property="LineHeight" Value="24" />
+                <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="Foreground" Value="{ThemeResource RlTextBrush}" />
                 <Setter Property="TextWrapping" Value="Wrap" />
             </Style>
+            <!-- 16/24: introductions and longer text. -->
             <Style x:Key="RlBodyTextStyle" TargetType="TextBlock">
-                <Setter Property="FontFamily" Value="{StaticResource RlSansFont}" />
-                <Setter Property="FontSize" Value="14" />
+                <Setter Property="FontFamily" Value="{StaticResource RlUiFont}" />
+                <Setter Property="FontSize" Value="16" />
+                <Setter Property="LineHeight" Value="24" />
                 <Setter Property="Foreground" Value="{ThemeResource RlTextSecondaryBrush}" />
                 <Setter Property="TextWrapping" Value="Wrap" />
             </Style>
+            <!-- 14/20: descriptions beside controls. -->
             <Style x:Key="RlCaptionTextStyle" TargetType="TextBlock">
-                <Setter Property="FontFamily" Value="{StaticResource RlSansFont}" />
-                <Setter Property="FontSize" Value="13" />
+                <Setter Property="FontFamily" Value="{StaticResource RlUiFont}" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="LineHeight" Value="20" />
                 <Setter Property="Foreground" Value="{ThemeResource RlTextMutedBrush}" />
                 <Setter Property="TextWrapping" Value="Wrap" />
             </Style>
+            <!-- 12/16: small labels. -->
             <Style x:Key="RlLabelTextStyle" TargetType="TextBlock">
-                <Setter Property="FontFamily" Value="{StaticResource RlMonoFont}" />
-                <Setter Property="FontSize" Value="11" />
-                <Setter Property="CharacterSpacing" Value="160" />
+                <Setter Property="FontFamily" Value="{StaticResource RlUiFont}" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="LineHeight" Value="16" />
                 <Setter Property="Foreground" Value="{ThemeResource RlTextMutedBrush}" />
-                <Setter Property="TextWrapping" Value="NoWrap" />
             </Style>
+            <!-- 12/16: only for actual data, such as paths, identifiers and log lines. -->
             <Style x:Key="RlMonoTextStyle" TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="{StaticResource RlMonoFont}" />
                 <Setter Property="FontSize" Value="12" />
+                <Setter Property="LineHeight" Value="16" />
                 <Setter Property="Foreground" Value="{ThemeResource RlTextSecondaryBrush}" />
                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                <Setter Property="TextWrapping" Value="NoWrap" />
             </Style>
-            <Style x:Key="RlStatNumberTextStyle" TargetType="TextBlock">
-                <Setter Property="FontFamily" Value="{StaticResource RlSansFont}" />
-                <Setter Property="FontSize" Value="34" />
-                <Setter Property="FontWeight" Value="ExtraBold" />
-                <Setter Property="FontStretch" Value="Expanded" />
-                <Setter Property="LineHeight" Value="34" />
-                <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
-                <Setter Property="Foreground" Value="{ThemeResource RlTextBrush}" />
+            <Style x:Key="RlStatNumberTextStyle" TargetType="TextBlock" BasedOn="{StaticResource RlDisplayTextStyle}">
+                <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
             </Style>
 
             <!-- Panels. -->
             <Style x:Key="RlPanelStyle" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource RlBackgroundBrush}" />
+                <Setter Property="Background" Value="{ThemeResource RlRaisedBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource RlRuleBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="CornerRadius" Value="0" />
-                <Setter Property="Padding" Value="20" />
-            </Style>
-            <Style x:Key="CardBorderStyle" TargetType="Border" BasedOn="{StaticResource RlPanelStyle}">
+                <Setter Property="CornerRadius" Value="{StaticResource RlMediumCornerRadius}" />
                 <Setter Property="Padding" Value="16" />
             </Style>
+            <Style x:Key="CardBorderStyle" TargetType="Border" BasedOn="{StaticResource RlPanelStyle}" />
 
             <!--
-                Accent buttons use their own flat template bound to Rl tokens. The stock
+                Accent buttons use their own template bound to Rl tokens. The stock
                 AccentButtonStyle resolves its brushes inside XamlControlsResources,
                 which app-level overrides do not reach.
             -->
@@ -289,7 +350,8 @@
                     x:Name="RootGrid"
                     Background="{TemplateBinding Background}"
                     BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}">
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}">
                     <Border x:Name="Shade" Background="{ThemeResource RlAccentInkBrush}" Opacity="0" />
                     <ContentPresenter
                         x:Name="ContentPresenter"
@@ -329,7 +391,12 @@
                 <Setter Property="Foreground" Value="{ThemeResource RlAccentInkBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource RlAccentLineBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="FontFamily" Value="{StaticResource RlSansFont}" />
+                <Setter Property="CornerRadius" Value="{StaticResource RlMediumCornerRadius}" />
+                <Setter Property="MinHeight" Value="40" />
+                <Setter Property="Padding" Value="16,0" />
+                <Setter Property="FontFamily" Value="{StaticResource RlUiFont}" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="HorizontalAlignment" Value="Left" />
                 <Setter Property="VerticalAlignment" Value="Center" />
                 <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -338,71 +405,42 @@
                 <Setter Property="FocusVisualMargin" Value="-3" />
             </Style>
 
-            <!-- Buttons. -->
+            <!--
+                Buttons. 40 high as standard and 36 when compact. The implicit style keeps the
+                stock template and its states.
+            -->
             <Style TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-                <Setter Property="CornerRadius" Value="0" />
-                <Setter Property="MinHeight" Value="36" />
-                <Setter Property="Padding" Value="14,6" />
-                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Background" Value="{ThemeResource RlRaisedBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource RlRuleStrongBrush}" />
+                <Setter Property="CornerRadius" Value="{StaticResource RlMediumCornerRadius}" />
+                <Setter Property="MinHeight" Value="40" />
+                <Setter Property="Padding" Value="16,0" />
             </Style>
-            <Style x:Key="RlAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource RlAccentBaseButtonStyle}">
-                <Setter Property="CornerRadius" Value="0" />
-                <Setter Property="MinHeight" Value="36" />
-                <Setter Property="Padding" Value="16,6" />
-                <Setter Property="FontWeight" Value="Bold" />
-                <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="BorderBrush" Value="{ThemeResource RlAccentLineBrush}" />
-            </Style>
-            <Style x:Key="RlToolbarButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-                <Setter Property="CornerRadius" Value="0" />
-                <Setter Property="MinHeight" Value="44" />
-                <Setter Property="Padding" Value="18,0" />
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="FontWeight" Value="Bold" />
-                <Setter Property="CharacterSpacing" Value="60" />
-            </Style>
-            <Style x:Key="RlToolbarAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource RlAccentBaseButtonStyle}">
-                <Setter Property="CornerRadius" Value="0" />
-                <Setter Property="MinHeight" Value="44" />
-                <Setter Property="Padding" Value="20,0" />
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="FontWeight" Value="ExtraBold" />
-                <Setter Property="CharacterSpacing" Value="60" />
-                <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="BorderBrush" Value="{ThemeResource RlAccentLineBrush}" />
-            </Style>
-            <Style x:Key="RlIconButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-                <Setter Property="CornerRadius" Value="0" />
-                <Setter Property="Width" Value="36" />
-                <Setter Property="Height" Value="36" />
-                <Setter Property="MinHeight" Value="0" />
-                <Setter Property="Padding" Value="0" />
-                <Setter Property="BorderBrush" Value="{ThemeResource RlRuleBrush}" />
-            </Style>
+            <Style x:Key="RlAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource RlAccentBaseButtonStyle}" />
+            <Style x:Key="RlToolbarAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource RlAccentBaseButtonStyle}" />
             <Style x:Key="RlIconAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource RlAccentBaseButtonStyle}">
-                <Setter Property="CornerRadius" Value="0" />
+                <Setter Property="CornerRadius" Value="{StaticResource RlSmallCornerRadius}" />
                 <Setter Property="Width" Value="36" />
                 <Setter Property="Height" Value="36" />
                 <Setter Property="MinHeight" Value="0" />
                 <Setter Property="Padding" Value="0" />
-                <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="BorderBrush" Value="{ThemeResource RlAccentLineBrush}" />
             </Style>
 
             <!--
-                Segmented choice: RadioButtons drawn as joined flat cells. The selected
-                cell uses the inverse fill so the accent stays reserved for the primary action.
+                Segmented choice: RadioButtons drawn as cells. Like the selected page in the
+                sidebar, the selected cell has a filled background, an accent edge and a
+                heavier label, so its state never depends on color alone.
             -->
             <Style x:Key="RlSegmentStyle" TargetType="RadioButton">
                 <Setter Property="Foreground" Value="{ThemeResource RlTextSecondaryBrush}" />
                 <Setter Property="Background" Value="{ThemeResource RlSurfaceBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource RlRuleStrongBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource RlControlStrokeBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="FontFamily" Value="{StaticResource RlSansFont}" />
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="FontWeight" Value="Bold" />
-                <Setter Property="CharacterSpacing" Value="60" />
-                <Setter Property="MinHeight" Value="36" />
+                <Setter Property="CornerRadius" Value="{StaticResource RlSmallCornerRadius}" />
+                <Setter Property="FontFamily" Value="{StaticResource RlUiFont}" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="FontWeight" Value="Normal" />
+                <Setter Property="MinHeight" Value="40" />
                 <Setter Property="MinWidth" Value="0" />
                 <Setter Property="Padding" Value="16,0" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -416,6 +454,7 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}"
                                 MinHeight="{TemplateBinding MinHeight}">
                                 <!-- Hover and press shade an overlay, so they never fight the checked fill. -->
                                 <Border x:Name="Shade" Background="{ThemeResource RlTextBrush}" Opacity="0" />
@@ -449,10 +488,10 @@
                                     <VisualStateGroup x:Name="CheckStates">
                                         <VisualState x:Name="Checked">
                                             <VisualState.Setters>
-                                                <Setter Target="RootGrid.Background" Value="{ThemeResource RlInverseBrush}" />
-                                                <Setter Target="RootGrid.BorderBrush" Value="{ThemeResource RlInverseBrush}" />
-                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource RlOnInverseBrush}" />
-                                                <Setter Target="ContentPresenter.FontWeight" Value="ExtraBold" />
+                                                <Setter Target="RootGrid.Background" Value="{ThemeResource RlSelectedBrush}" />
+                                                <Setter Target="RootGrid.BorderBrush" Value="{ThemeResource RlAccentLineBrush}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource RlTextBrush}" />
+                                                <Setter Target="ContentPresenter.FontWeight" Value="SemiBold" />
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="Unchecked" />
@@ -466,15 +505,16 @@
             </Style>
 
             <!--
-                Box system: flat cells with a strong 1px rule, bold tracked caps, and the
-                inverse fill for "on". Used by the Add download dialog.
+                Box system: outlined controls in sentence case for dialogs, pages and settings.
+                The accent marks what is on.
             -->
             <ControlTemplate x:Key="RlBoxButtonTemplate" TargetType="Button">
                 <Grid
                     x:Name="RootGrid"
                     Background="{TemplateBinding Background}"
                     BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}">
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}">
                     <Border x:Name="Shade" Background="{ThemeResource RlTextBrush}" Opacity="0" />
                     <ContentPresenter
                         x:Name="ContentPresenter"
@@ -509,15 +549,15 @@
             </ControlTemplate>
             <Style x:Key="RlBoxButtonStyle" TargetType="Button">
                 <Setter Property="Template" Value="{StaticResource RlBoxButtonTemplate}" />
-                <Setter Property="Background" Value="{ThemeResource RlSurfaceBrush}" />
+                <Setter Property="Background" Value="{ThemeResource RlRaisedBrush}" />
                 <Setter Property="Foreground" Value="{ThemeResource RlTextBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource RlRuleStrongBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="FontFamily" Value="{StaticResource RlSansFont}" />
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="FontWeight" Value="Bold" />
-                <Setter Property="CharacterSpacing" Value="60" />
-                <Setter Property="MinHeight" Value="36" />
+                <Setter Property="CornerRadius" Value="{StaticResource RlMediumCornerRadius}" />
+                <Setter Property="FontFamily" Value="{StaticResource RlUiFont}" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="FontWeight" Value="Normal" />
+                <Setter Property="MinHeight" Value="40" />
                 <Setter Property="Padding" Value="16,0" />
                 <Setter Property="HorizontalAlignment" Value="Left" />
                 <Setter Property="VerticalAlignment" Value="Center" />
@@ -525,32 +565,27 @@
                 <Setter Property="VerticalContentAlignment" Value="Center" />
                 <Setter Property="UseSystemFocusVisuals" Value="True" />
             </Style>
-            <Style x:Key="RlBoxAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource RlAccentBaseButtonStyle}">
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="FontWeight" Value="ExtraBold" />
-                <Setter Property="CharacterSpacing" Value="60" />
-                <Setter Property="MinHeight" Value="36" />
-                <Setter Property="Padding" Value="16,0" />
-            </Style>
-            <Style x:Key="RlBoxDialogButtonStyle" TargetType="Button" BasedOn="{StaticResource RlBoxButtonStyle}">
-                <Setter Property="HorizontalAlignment" Value="Stretch" />
-            </Style>
-            <Style x:Key="RlBoxDialogAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource RlBoxAccentButtonStyle}">
-                <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Style x:Key="RlToolbarButtonStyle" TargetType="Button" BasedOn="{StaticResource RlBoxButtonStyle}" />
+            <Style x:Key="RlIconButtonStyle" TargetType="Button" BasedOn="{StaticResource RlBoxButtonStyle}">
+                <Setter Property="CornerRadius" Value="{StaticResource RlSmallCornerRadius}" />
+                <Setter Property="Width" Value="36" />
+                <Setter Property="Height" Value="36" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="Padding" Value="0" />
             </Style>
 
-            <!-- A multi-select cell: a small square fills when the option is on. -->
+            <!-- A multi-select cell: a check box fills with the accent when the option is on. -->
             <Style x:Key="RlBoxToggleStyle" TargetType="ToggleButton">
                 <Setter Property="Background" Value="{ThemeResource RlSurfaceBrush}" />
                 <Setter Property="Foreground" Value="{ThemeResource RlTextSecondaryBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource RlRuleStrongBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource RlControlStrokeBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="FontFamily" Value="{StaticResource RlSansFont}" />
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="FontWeight" Value="Bold" />
-                <Setter Property="CharacterSpacing" Value="60" />
-                <Setter Property="MinHeight" Value="36" />
-                <Setter Property="Padding" Value="12,0,14,0" />
+                <Setter Property="CornerRadius" Value="{StaticResource RlSmallCornerRadius}" />
+                <Setter Property="FontFamily" Value="{StaticResource RlUiFont}" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="FontWeight" Value="Normal" />
+                <Setter Property="MinHeight" Value="40" />
+                <Setter Property="Padding" Value="12,0" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="HorizontalContentAlignment" Value="Left" />
                 <Setter Property="UseSystemFocusVisuals" Value="True" />
@@ -562,20 +597,30 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}"
                                 MinHeight="{TemplateBinding MinHeight}">
                                 <Border x:Name="Shade" Background="{ThemeResource RlTextBrush}" Opacity="0" />
-                                <Grid Margin="{TemplateBinding Padding}" ColumnSpacing="10">
+                                <Grid Margin="{TemplateBinding Padding}" ColumnSpacing="8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <Border
                                         x:Name="Indicator"
-                                        Width="10"
-                                        Height="10"
+                                        Width="16"
+                                        Height="16"
                                         VerticalAlignment="Center"
                                         BorderBrush="{ThemeResource RlTextMutedBrush}"
-                                        BorderThickness="1" />
+                                        BorderThickness="1"
+                                        CornerRadius="4">
+                                        <FontIcon
+                                            x:Name="CheckGlyph"
+                                            AutomationProperties.AccessibilityView="Raw"
+                                            FontSize="10"
+                                            Foreground="{ThemeResource RlAccentInkBrush}"
+                                            Glyph="&#xE73E;"
+                                            Opacity="0" />
+                                    </Border>
                                     <ContentPresenter
                                         x:Name="ContentPresenter"
                                         Grid.Column="1"
@@ -606,39 +651,45 @@
                                         </VisualState>
                                         <VisualState x:Name="Checked">
                                             <VisualState.Setters>
-                                                <Setter Target="RootGrid.Background" Value="{ThemeResource RlInverseBrush}" />
-                                                <Setter Target="RootGrid.BorderBrush" Value="{ThemeResource RlInverseBrush}" />
-                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource RlOnInverseBrush}" />
-                                                <Setter Target="Indicator.Background" Value="{ThemeResource RlOnInverseBrush}" />
-                                                <Setter Target="Indicator.BorderBrush" Value="{ThemeResource RlOnInverseBrush}" />
+                                                <Setter Target="RootGrid.Background" Value="{ThemeResource RlSelectedBrush}" />
+                                                <Setter Target="RootGrid.BorderBrush" Value="{ThemeResource RlAccentLineBrush}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource RlTextBrush}" />
+                                                <Setter Target="Indicator.Background" Value="{ThemeResource RlAccentFillBrush}" />
+                                                <Setter Target="Indicator.BorderBrush" Value="{ThemeResource RlAccentLineBrush}" />
+                                                <Setter Target="CheckGlyph.Opacity" Value="1" />
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="CheckedPointerOver">
                                             <VisualState.Setters>
-                                                <Setter Target="RootGrid.Background" Value="{ThemeResource RlInverseBrush}" />
-                                                <Setter Target="RootGrid.BorderBrush" Value="{ThemeResource RlInverseBrush}" />
-                                                <Setter Target="RootGrid.Opacity" Value="0.92" />
-                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource RlOnInverseBrush}" />
-                                                <Setter Target="Indicator.Background" Value="{ThemeResource RlOnInverseBrush}" />
-                                                <Setter Target="Indicator.BorderBrush" Value="{ThemeResource RlOnInverseBrush}" />
+                                                <Setter Target="Shade.Opacity" Value="0.06" />
+                                                <Setter Target="RootGrid.Background" Value="{ThemeResource RlSelectedBrush}" />
+                                                <Setter Target="RootGrid.BorderBrush" Value="{ThemeResource RlAccentLineBrush}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource RlTextBrush}" />
+                                                <Setter Target="Indicator.Background" Value="{ThemeResource RlAccentFillBrush}" />
+                                                <Setter Target="Indicator.BorderBrush" Value="{ThemeResource RlAccentLineBrush}" />
+                                                <Setter Target="CheckGlyph.Opacity" Value="1" />
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="CheckedPressed">
                                             <VisualState.Setters>
-                                                <Setter Target="RootGrid.Background" Value="{ThemeResource RlInverseBrush}" />
-                                                <Setter Target="RootGrid.BorderBrush" Value="{ThemeResource RlInverseBrush}" />
-                                                <Setter Target="RootGrid.Opacity" Value="0.84" />
-                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource RlOnInverseBrush}" />
-                                                <Setter Target="Indicator.Background" Value="{ThemeResource RlOnInverseBrush}" />
-                                                <Setter Target="Indicator.BorderBrush" Value="{ThemeResource RlOnInverseBrush}" />
+                                                <Setter Target="Shade.Opacity" Value="0.12" />
+                                                <Setter Target="RootGrid.Background" Value="{ThemeResource RlSelectedBrush}" />
+                                                <Setter Target="RootGrid.BorderBrush" Value="{ThemeResource RlAccentLineBrush}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource RlTextBrush}" />
+                                                <Setter Target="Indicator.Background" Value="{ThemeResource RlAccentFillBrush}" />
+                                                <Setter Target="Indicator.BorderBrush" Value="{ThemeResource RlAccentLineBrush}" />
+                                                <Setter Target="CheckGlyph.Opacity" Value="1" />
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="CheckedDisabled">
                                             <VisualState.Setters>
-                                                <Setter Target="RootGrid.Background" Value="{ThemeResource RlInverseBrush}" />
                                                 <Setter Target="RootGrid.Opacity" Value="0.38" />
-                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource RlOnInverseBrush}" />
-                                                <Setter Target="Indicator.Background" Value="{ThemeResource RlOnInverseBrush}" />
+                                                <Setter Target="RootGrid.Background" Value="{ThemeResource RlSelectedBrush}" />
+                                                <Setter Target="RootGrid.BorderBrush" Value="{ThemeResource RlAccentLineBrush}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource RlTextBrush}" />
+                                                <Setter Target="Indicator.Background" Value="{ThemeResource RlAccentFillBrush}" />
+                                                <Setter Target="Indicator.BorderBrush" Value="{ThemeResource RlAccentLineBrush}" />
+                                                <Setter Target="CheckGlyph.Opacity" Value="1" />
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="Indeterminate" />
@@ -653,17 +704,18 @@
                 </Setter>
             </Style>
 
-            <!-- A disclosure header: a full-width cell whose chevron flips when open. -->
+            <!-- A disclosure header: a full-width cell whose chevron flips when open. Its lower corners
+                 turn square then, to meet the body. -->
             <Style x:Key="RlBoxDisclosureStyle" TargetType="ToggleButton">
                 <Setter Property="Background" Value="{ThemeResource RlSurfaceBrush}" />
                 <Setter Property="Foreground" Value="{ThemeResource RlTextBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource RlRuleStrongBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="FontFamily" Value="{StaticResource RlSansFont}" />
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="FontWeight" Value="Bold" />
-                <Setter Property="CharacterSpacing" Value="60" />
-                <Setter Property="MinHeight" Value="44" />
+                <Setter Property="CornerRadius" Value="{StaticResource RlMediumCornerRadius}" />
+                <Setter Property="FontFamily" Value="{StaticResource RlUiFont}" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="MinHeight" Value="40" />
                 <Setter Property="Padding" Value="16,0" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="HorizontalContentAlignment" Value="Left" />
@@ -676,6 +728,7 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}"
                                 MinHeight="{TemplateBinding MinHeight}">
                                 <Border x:Name="Shade" Background="{ThemeResource RlTextBrush}" Opacity="0" />
                                 <Grid Margin="{TemplateBinding Padding}" ColumnSpacing="12">
@@ -717,6 +770,7 @@
                                         </VisualState>
                                         <VisualState x:Name="Checked">
                                             <VisualState.Setters>
+                                                <Setter Target="RootGrid.CornerRadius" Value="{StaticResource RlMediumTopCornerRadius}" />
                                                 <Setter Target="Chevron.Glyph" Value="&#xE70E;" />
                                                 <Setter Target="Chevron.Foreground" Value="{ThemeResource RlTextBrush}" />
                                             </VisualState.Setters>
@@ -724,6 +778,7 @@
                                         <VisualState x:Name="CheckedPointerOver">
                                             <VisualState.Setters>
                                                 <Setter Target="Shade.Opacity" Value="0.06" />
+                                                <Setter Target="RootGrid.CornerRadius" Value="{StaticResource RlMediumTopCornerRadius}" />
                                                 <Setter Target="Chevron.Glyph" Value="&#xE70E;" />
                                                 <Setter Target="Chevron.Foreground" Value="{ThemeResource RlTextBrush}" />
                                             </VisualState.Setters>
@@ -731,12 +786,14 @@
                                         <VisualState x:Name="CheckedPressed">
                                             <VisualState.Setters>
                                                 <Setter Target="Shade.Opacity" Value="0.12" />
+                                                <Setter Target="RootGrid.CornerRadius" Value="{StaticResource RlMediumTopCornerRadius}" />
                                                 <Setter Target="Chevron.Glyph" Value="&#xE70E;" />
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="CheckedDisabled">
                                             <VisualState.Setters>
                                                 <Setter Target="RootGrid.Opacity" Value="0.38" />
+                                                <Setter Target="RootGrid.CornerRadius" Value="{StaticResource RlMediumTopCornerRadius}" />
                                                 <Setter Target="Chevron.Glyph" Value="&#xE70E;" />
                                             </VisualState.Setters>
                                         </VisualState>
@@ -756,106 +813,161 @@
                 <Setter Property="Background" Value="{ThemeResource RlSurfaceBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource RlRuleStrongBrush}" />
                 <Setter Property="BorderThickness" Value="1,0,1,1" />
+                <Setter Property="CornerRadius" Value="{StaticResource RlMediumBottomCornerRadius}" />
                 <Setter Property="Padding" Value="16" />
             </Style>
-            <Style x:Key="RlBoxPanelStyle" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource RlBackgroundBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource RlRuleStrongBrush}" />
-                <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="Padding" Value="14" />
-            </Style>
+            <Style x:Key="RlBoxPanelStyle" TargetType="Border" BasedOn="{StaticResource RlPanelStyle}" />
 
-            <!-- Dropdowns and fields in the same flat cell language. -->
+            <!--
+                Dropdowns and fields. The padding makes dropdowns 40 high, because a minimum
+                height would include the header.
+            -->
             <DataTemplate x:Key="RlUppercaseItemTemplate">
                 <TextBlock Text="{Binding Converter={StaticResource UppercaseConverter}}" />
             </DataTemplate>
+            <Style TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
+                <Setter Property="Padding" Value="12,10,0,11" />
+            </Style>
             <Style x:Key="RlBoxComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
-                <Setter Property="CornerRadius" Value="0" />
+                <Setter Property="CornerRadius" Value="{StaticResource RlSmallCornerRadius}" />
                 <Setter Property="Background" Value="{ThemeResource RlSurfaceBrush}" />
                 <Setter Property="Foreground" Value="{ThemeResource RlTextBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource RlRuleStrongBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource RlControlStrokeBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="FontFamily" Value="{StaticResource RlSansFont}" />
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="FontWeight" Value="Bold" />
-                <Setter Property="CharacterSpacing" Value="60" />
-                <Setter Property="MinHeight" Value="36" />
+                <Setter Property="FontFamily" Value="{StaticResource RlUiFont}" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="Padding" Value="12,10,0,11" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
-                <Setter Property="ItemTemplate" Value="{StaticResource RlUppercaseItemTemplate}" />
-                <Setter Property="HeaderTemplate">
-                    <Setter.Value>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding}" FontSize="14" FontWeight="Normal" CharacterSpacing="0" Foreground="{ThemeResource RlTextBrush}" />
-                        </DataTemplate>
-                    </Setter.Value>
-                </Setter>
             </Style>
             <Style x:Key="RlBoxTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
-                <Setter Property="CornerRadius" Value="0" />
+                <Setter Property="CornerRadius" Value="{StaticResource RlSmallCornerRadius}" />
                 <Setter Property="Background" Value="{ThemeResource RlSurfaceBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource RlRuleStrongBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource RlControlStrokeBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="FontFamily" Value="{StaticResource RlMonoFont}" />
-                <Setter Property="MinHeight" Value="36" />
-            </Style>
-
-            <!-- Dialogs: flat primary action. -->
-            <Style TargetType="ContentDialog" BasedOn="{StaticResource DefaultContentDialogStyle}">
-                <Setter Property="PrimaryButtonStyle" Value="{StaticResource RlAccentButtonStyle}" />
+                <Setter Property="FontFamily" Value="{StaticResource RlUiFont}" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="MinHeight" Value="40" />
+                <Setter Property="Padding" Value="12,9,8,9" />
             </Style>
 
             <!--
-                Side rail item: a RadioButton with an optional count in Tag (an int).
-                Items with a count get a square marker that fills with the accent when selected.
-                The selected item also gets an accent bar on its left edge; zero counts fade.
+                Dialogs keep the stock template. It gives the default button the stock accent
+                style, whose height and corners cannot be changed from here, so the other
+                buttons share that shape. A dialog without a default button sets
+                PrimaryButtonStyle to AccentButtonStyle itself. Implicit styles do not reach
+                subclasses, so a dialog with its own class has to set Style to RlDialogStyle.
+            -->
+            <Style x:Key="RlDialogButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource RlRaisedBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource RlRuleStrongBrush}" />
+            </Style>
+            <Style x:Key="RlDialogStyle" TargetType="ContentDialog" BasedOn="{StaticResource DefaultContentDialogStyle}">
+                <Setter Property="CornerRadius" Value="{StaticResource RlLargeCornerRadius}" />
+                <Setter Property="PrimaryButtonStyle" Value="{StaticResource RlDialogButtonStyle}" />
+                <Setter Property="SecondaryButtonStyle" Value="{StaticResource RlDialogButtonStyle}" />
+                <Setter Property="CloseButtonStyle" Value="{StaticResource RlDialogButtonStyle}" />
+            </Style>
+            <Style TargetType="ContentDialog" BasedOn="{StaticResource RlDialogStyle}" />
+
+            <!--
+                Shell and Downloads. Quiet surfaces, sentence case and the Windows UI font.
+                The accent is kept for the primary action, the selected page and focus.
+                Spacing uses 4, 8, 12, 16, 24 and 32.
+            -->
+            <!-- 24/32: one per page. -->
+            <Style x:Key="RlPageTitleTextStyle" TargetType="TextBlock" BasedOn="{StaticResource RlDisplayTextStyle}">
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+            <!-- 20/28. -->
+            <Style x:Key="RlHeadingTextStyle" TargetType="TextBlock" BasedOn="{StaticResource RlTitleTextStyle}" />
+            <!-- 14/20: controls and tables. -->
+            <Style x:Key="RlTableTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="{StaticResource RlUiFont}" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="LineHeight" Value="20" />
+                <Setter Property="Foreground" Value="{ThemeResource RlTextBrush}" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+            </Style>
+            <!-- 12/16: metadata and table headers. -->
+            <Style x:Key="RlMetadataTextStyle" TargetType="TextBlock" BasedOn="{StaticResource RlLabelTextStyle}">
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+            </Style>
+
+            <!-- The one primary action of a page. -->
+            <Style x:Key="RlPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource RlAccentBaseButtonStyle}" />
+            <Style x:Key="RlSecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource RlBoxButtonStyle}">
+                <Setter Property="MinHeight" Value="36" />
+                <Setter Property="Padding" Value="12,0" />
+            </Style>
+            <!-- Icon only, with no edge until it is pointed at. Always give it a name and a tooltip. -->
+            <Style x:Key="RlGhostIconButtonStyle" TargetType="Button" BasedOn="{StaticResource RlSecondaryButtonStyle}">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="CornerRadius" Value="{StaticResource RlSmallCornerRadius}" />
+                <Setter Property="Width" Value="36" />
+                <Setter Property="Height" Value="36" />
+                <Setter Property="Padding" Value="0" />
+            </Style>
+
+            <!--
+                Sidebar item: a RadioButton whose content is an icon and a label, with an
+                optional count in Tag. The selected item has a filled background, an accent
+                bar and a heavier label, so its state never depends on colour alone.
             -->
             <Style x:Key="RlRailItemStyle" TargetType="RadioButton">
                 <Setter Property="Foreground" Value="{ThemeResource RlTextSecondaryBrush}" />
-                <Setter Property="FontFamily" Value="{StaticResource RlSansFont}" />
+                <Setter Property="FontFamily" Value="{StaticResource RlUiFont}" />
                 <Setter Property="FontSize" Value="14" />
-                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="FontWeight" Value="Normal" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="HorizontalContentAlignment" Value="Left" />
+                <Setter Property="Margin" Value="8,0" />
+                <Setter Property="MinWidth" Value="0" />
                 <Setter Property="MinHeight" Value="40" />
-                <Setter Property="Padding" Value="20,0" />
+                <Setter Property="Padding" Value="12,0" />
+                <Setter Property="CornerRadius" Value="{StaticResource RlSmallCornerRadius}" />
                 <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="FocusVisualMargin" Value="0" />
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="RadioButton">
-                            <Grid x:Name="RootGrid" Background="Transparent" MinHeight="{TemplateBinding MinHeight}">
-                                <Rectangle x:Name="SelectionBar" Width="3" HorizontalAlignment="Left" Fill="{ThemeResource RlAccentLineBrush}" Opacity="0" />
-                                <Grid Padding="{TemplateBinding Padding}" ColumnSpacing="10">
+                            <Grid
+                                x:Name="RootGrid"
+                                Background="Transparent"
+                                CornerRadius="{TemplateBinding CornerRadius}"
+                                MinHeight="{TemplateBinding MinHeight}">
+                                <!-- Hover and press shade an overlay, so they never fight the selected fill. -->
+                                <Border x:Name="Shade" Background="{ThemeResource RlTextBrush}" Opacity="0" />
+                                <Rectangle
+                                    x:Name="SelectionBar"
+                                    Width="3"
+                                    Height="16"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Center"
+                                    RadiusX="1.5"
+                                    RadiusY="1.5"
+                                    Fill="{ThemeResource RlAccentLineBrush}"
+                                    Opacity="0" />
+                                <Grid Padding="{TemplateBinding Padding}" ColumnSpacing="8">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <Rectangle
-                                        x:Name="Marker"
-                                        Width="10"
-                                        Height="10"
-                                        Margin="0,0,2,0"
-                                        VerticalAlignment="Center"
-                                        Fill="Transparent"
-                                        Stroke="{ThemeResource RlRuleStrongBrush}"
-                                        StrokeThickness="1.5"
-                                        Visibility="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource StringPresenceToVisibilityConverter}}" />
                                     <ContentPresenter
                                         x:Name="ContentPresenter"
-                                        Grid.Column="1"
+                                        HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                         VerticalAlignment="Center"
                                         Content="{TemplateBinding Content}"
                                         ContentTemplate="{TemplateBinding ContentTemplate}"
                                         Foreground="{TemplateBinding Foreground}" />
                                     <TextBlock
                                         x:Name="CountText"
-                                        Grid.Column="2"
+                                        Grid.Column="1"
                                         VerticalAlignment="Center"
-                                        FontSize="13"
-                                        FontWeight="SemiBold"
-                                        Foreground="{ThemeResource RlTextMutedBrush}"
-                                        Opacity="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ZeroCountToOpacityConverter}}"
-                                        Visibility="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource StringPresenceToVisibilityConverter}}"
+                                        Style="{StaticResource RlMetadataTextStyle}"
+                                        Visibility="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource CountToVisibilityConverter}}"
                                         Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" />
                                 </Grid>
                                 <VisualStateManager.VisualStateGroups>
@@ -863,19 +975,17 @@
                                         <VisualState x:Name="Normal" />
                                         <VisualState x:Name="PointerOver">
                                             <VisualState.Setters>
-                                                <Setter Target="RootGrid.Background" Value="{ThemeResource RlRaisedBrush}" />
-                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource RlTextBrush}" />
-                                                <Setter Target="Marker.Stroke" Value="{ThemeResource RlTextMutedBrush}" />
+                                                <Setter Target="Shade.Opacity" Value="0.06" />
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="Pressed">
                                             <VisualState.Setters>
-                                                <Setter Target="RootGrid.Background" Value="{ThemeResource RlSelectedBrush}" />
+                                                <Setter Target="Shade.Opacity" Value="0.12" />
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="Disabled">
                                             <VisualState.Setters>
-                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource RlTextMutedBrush}" />
+                                                <Setter Target="RootGrid.Opacity" Value="0.38" />
                                             </VisualState.Setters>
                                         </VisualState>
                                     </VisualStateGroup>
@@ -883,10 +993,9 @@
                                         <VisualState x:Name="Checked">
                                             <VisualState.Setters>
                                                 <Setter Target="RootGrid.Background" Value="{ThemeResource RlSelectedBrush}" />
-                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource RlTextBrush}" />
                                                 <Setter Target="SelectionBar.Opacity" Value="1" />
-                                                <Setter Target="Marker.Fill" Value="{ThemeResource RlAccentFillBrush}" />
-                                                <Setter Target="Marker.Stroke" Value="{ThemeResource RlAccentFillBrush}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource RlTextBrush}" />
+                                                <Setter Target="ContentPresenter.FontWeight" Value="SemiBold" />
                                                 <Setter Target="CountText.Foreground" Value="{ThemeResource RlTextBrush}" />
                                             </VisualState.Setters>
                                         </VisualState>

@@ -14,6 +14,8 @@ public sealed partial class MediaPreviewItem(string url) : ObservableObject
     public string Url { get; } = url;
     [ObservableProperty] private string title = "Reading media details...";
     [ObservableProperty] private string thumbnailUrl = string.Empty;
+    /// <summary>Set instead of <see cref="ThumbnailUrl"/> when the app loaded and checked the preview itself.</summary>
+    [ObservableProperty] private byte[]? thumbnailImage;
     [ObservableProperty] private string source = "Connecting to source";
     [ObservableProperty] private string message = string.Empty;
     [ObservableProperty] private MediaPreviewState state = MediaPreviewState.Loading;

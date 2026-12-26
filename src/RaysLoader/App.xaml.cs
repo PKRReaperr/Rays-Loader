@@ -44,7 +44,15 @@ public partial class App : Application
                 : new ToolLocatorService());
             services.AddSingleton<IToolMaintenanceService, ToolMaintenanceService>();
             services.AddSingleton<IYtDlpService, YtDlpService>();
-            services.AddSingleton<IDownloadExecutor>(provider => provider.GetRequiredService<IYtDlpService>());
+            // Inspections and downloads share the gate, because the site counts their requests together.
+            services.AddSingleton<BunkrRequestGate>();
+            // Takes a turn at the gate only to replace the tool that the two services below run.
+            services.AddSingleton<IGalleryDlMaintenanceService, GalleryDlMaintenanceService>();
+            services.AddSingleton<IBunkrInspectionService, BunkrInspectionService>();
+            services.AddSingleton<BunkrDownloadExecutor>();
+            services.AddSingleton<IDownloadExecutor>(provider => new DownloadExecutorRouter(
+                provider.GetRequiredService<IYtDlpService>(),
+                provider.GetRequiredService<BunkrDownloadExecutor>()));
             services.AddSingleton<ISupportedSitesService, SupportedSitesService>();
             // An installed DEV build updates from the DEV channel and compares build versions.
             var updatesDirectory = Path.Combine(settings.SettingsDirectory, "updates");
@@ -56,15 +64,20 @@ public partial class App : Application
             services.AddSingleton(provider => new UpdateInstallCoordinator(
                 provider.GetRequiredService<IUpdateService>(),
                 provider.GetRequiredService<IDownloadQueueService>(),
-                cancellationToken => PrepareForInstallAsync(provider, cancellationToken)));
+                cancellationToken => PrepareForInstallAsync(provider, cancellationToken),
+                // Not waited for like yt-dlp: it could be a long download, and it starts again with the next start of the app.
+                provider.GetRequiredService<IGalleryDlMaintenanceService>().PauseAsync));
             services.AddSingleton<MainViewModel>();
             // View models that belong to one dialog or page are scoped, and are created with
             // OwnedService so that closing their owner releases them.
+            services.AddScoped<IBunkrPreviewService, BunkrPreviewService>();
             services.AddScoped<AddDownloadViewModel>();
             services.AddScoped(provider => new SettingsViewModel(
                 settings, provider.GetRequiredService<IUpdateService>(),
                 provider.GetRequiredService<IToolMaintenanceService>(),
-                provider.GetRequiredService<UpdateInstallCoordinator>(), developmentMode: AppIdentity.IsDevelopment,
+                provider.GetRequiredService<IGalleryDlMaintenanceService>(),
+                provider.GetRequiredService<UpdateInstallCoordinator>(),
+                provider.GetRequiredService<IUiDispatcher>(), developmentMode: AppIdentity.IsDevelopment,
                 applicationUpdates: AppIdentity.ApplicationUpdatesEnabled));
             if (AppIdentity.IsDevelopment)
                 services.AddSingleton(new SettingsAutoSaveService(settings));
@@ -91,8 +104,8 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Finishes what the installer would interrupt: a yt-dlp update that is replacing files,
-    /// and the latest settings. Returns an error message when settings cannot be saved.
+    /// Finishes what the installer would interrupt: a yt-dlp update that is replacing files, and
+    /// the latest settings. Returns an error message when settings cannot be saved.
     /// </summary>
     private static async Task<string?> PrepareForInstallAsync(IServiceProvider services, CancellationToken cancellationToken)
     {

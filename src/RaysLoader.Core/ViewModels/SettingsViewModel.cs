@@ -12,7 +12,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly ISettingsService settingsService;
     private readonly IUpdateService updateService;
     private readonly IToolMaintenanceService toolMaintenanceService;
+    private readonly IGalleryDlMaintenanceService galleryDlMaintenanceService;
     private readonly UpdateInstallCoordinator updateInstall;
+    private readonly IUiDispatcher dispatcher;
     private readonly bool developmentMode;
     [ObservableProperty] private string statusMessage = string.Empty;
     [ObservableProperty] private bool isBusy;
@@ -34,22 +36,35 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ToolDetailsActionText))]
     private bool isToolDetailsBusy;
+    [ObservableProperty] private string galleryDlVersionText;
+    [ObservableProperty] private string galleryDlSourceText;
+    [ObservableProperty] private string galleryDlStatus;
+    // Apart from the yt-dlp operations, so that neither waits for the other.
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CheckGalleryDlStatusCommand), nameof(UpdateGalleryDlCommand), nameof(CancelGalleryDlOperationCommand))]
+    private bool isGalleryDlBusy;
     private CancellationTokenSource? updateCancellation;
     private CancellationTokenSource? toolCancellation;
+    private CancellationTokenSource? galleryDlCancellation;
+    private bool isDisposed;
     private const string LocalBuildUpdateStatus = "This copy of Ray's Loader DEV is a local development build, so in-app updates are off. Copies installed with the DEV installer update themselves.";
 
     public SettingsViewModel(
         ISettingsService settingsService,
         IUpdateService updateService,
         IToolMaintenanceService toolMaintenanceService,
+        IGalleryDlMaintenanceService galleryDlMaintenanceService,
         UpdateInstallCoordinator updateInstall,
+        IUiDispatcher dispatcher,
         bool developmentMode = false,
         bool? applicationUpdates = null)
     {
         this.settingsService = settingsService;
         this.updateService = updateService;
         this.toolMaintenanceService = toolMaintenanceService;
+        this.galleryDlMaintenanceService = galleryDlMaintenanceService;
         this.updateInstall = updateInstall;
+        this.dispatcher = dispatcher;
         this.developmentMode = developmentMode;
         ApplicationUpdatesEnabled = applicationUpdates ?? !developmentMode;
         updateStatus = !ApplicationUpdatesEnabled ? LocalBuildUpdateStatus
@@ -64,7 +79,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         ffmpegVersionText = FormatFfmpegVersion(snapshot);
         javaScriptRuntimeText = FormatJavaScriptRuntime(snapshot);
         toolStatus = developmentMode ? CreateDevelopmentToolStatus(toolMaintenanceService) : toolMaintenanceService.LastMessage;
-        // The coordinator outlives this view model, so Dispose must unsubscribe.
+        // Before reading its state, so that an update that ends right now is not missed.
+        galleryDlMaintenanceService.StateChanged += OnGalleryDlStateChanged;
+        galleryDlVersionText = FormatGalleryDlVersion(galleryDlMaintenanceService.LastSnapshot);
+        galleryDlSourceText = FormatGalleryDlSource(galleryDlMaintenanceService.LastSnapshot);
+        galleryDlStatus = galleryDlMaintenanceService.LastMessage;
+        // The coordinator and the gallery-dl service outlive this view model, so Dispose must unsubscribe.
         updateInstall.PropertyChanged += OnUpdateInstallChanged;
     }
 
@@ -190,6 +210,29 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         toolCancellation?.Cancel();
     }
 
+    [RelayCommand(CanExecute = nameof(CanStartGalleryDlOperation))]
+    private Task CheckGalleryDlStatusAsync() => RunGalleryDlOperationAsync(
+        "Reading the installed gallery-dl version...",
+        "gallery-dl status check cancelled.",
+        async cancellationToken =>
+        {
+            await galleryDlMaintenanceService.CheckStatusAsync(cancellationToken);
+            return galleryDlMaintenanceService.LastMessage;
+        });
+
+    [RelayCommand(CanExecute = nameof(CanStartGalleryDlOperation))]
+    private Task UpdateGalleryDlAsync() => RunGalleryDlOperationAsync(
+        "Checking for the latest stable gallery-dl and installing it if needed. Bunkr links that are active finish first...",
+        "gallery-dl update cancelled. You can check again at any time.",
+        async cancellationToken => (await galleryDlMaintenanceService.CheckAndUpdateAsync(cancellationToken)).Message);
+
+    [RelayCommand(CanExecute = nameof(CanCancelGalleryDlOperation))]
+    private void CancelGalleryDlOperation()
+    {
+        GalleryDlStatus = "Cancelling...";
+        galleryDlCancellation?.Cancel();
+    }
+
     [RelayCommand(CanExecute = nameof(CanStartUpdateOperation))]
     private async Task CheckForUpdatesAsync()
     {
@@ -284,23 +327,61 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public void CancelActiveUpdate() => updateCancellation?.Cancel();
 
-    public void CancelActiveToolOperation() => toolCancellation?.Cancel();
+    public void CancelActiveToolOperation()
+    {
+        toolCancellation?.Cancel();
+        galleryDlCancellation?.Cancel();
+    }
+
+    /// <summary>Ends an update that is running, also one that started with the app, and keeps others from starting until the result is disposed. For removing its folder.</summary>
+    public Task<IDisposable> PauseGalleryDlAsync() => galleryDlMaintenanceService.PauseAsync();
 
     public void Dispose()
     {
+        isDisposed = true;
         updateInstall.PropertyChanged -= OnUpdateInstallChanged;
+        galleryDlMaintenanceService.StateChanged -= OnGalleryDlStateChanged;
         var cancellation = Interlocked.Exchange(ref updateCancellation, null);
         cancellation?.Cancel();
         cancellation?.Dispose();
         var toolOperation = Interlocked.Exchange(ref toolCancellation, null);
         toolOperation?.Cancel();
         toolOperation?.Dispose();
+        // Disposed by the operation itself, which is still using it.
+        galleryDlCancellation?.Cancel();
     }
 
     private void OnUpdateInstallChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
         if (args.PropertyName is nameof(UpdateInstallCoordinator.StatusMessage)) UpdateStatus = updateInstall.StatusMessage;
         else if (args.PropertyName is nameof(UpdateInstallCoordinator.IsPending)) NotifyUpdateActivityChanged();
+    }
+
+    /// <summary>Raised on any thread, also by an update that started with the app or with a Bunkr link.</summary>
+    private void OnGalleryDlStateChanged(object? sender, EventArgs args)
+    {
+        try
+        {
+            dispatcher.Enqueue(ShowGalleryDlState);
+        }
+        catch (UiDispatcherShutdownException)
+        {
+            // The app is closing, and the update must not fail because of that.
+        }
+    }
+
+    private void ShowGalleryDlState()
+    {
+        // An operation of this page shows its own progress, and the latest state when it ends.
+        if (isDisposed || IsGalleryDlBusy) return;
+        ShowGalleryDlSnapshot();
+        GalleryDlStatus = galleryDlMaintenanceService.LastMessage;
+    }
+
+    private void ShowGalleryDlSnapshot()
+    {
+        GalleryDlVersionText = FormatGalleryDlVersion(galleryDlMaintenanceService.LastSnapshot);
+        GalleryDlSourceText = FormatGalleryDlSource(galleryDlMaintenanceService.LastSnapshot);
     }
 
     partial void OnIsUpdateBusyChanged(bool value) => NotifyUpdateActivityChanged();
@@ -332,6 +413,37 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private bool CanCancelUpdate() => updateInstall.IsPending || (IsUpdateBusy && updateCancellation is not null);
     private bool CanStartToolOperation() => !IsToolBusy;
     private bool CanCancelToolOperation() => IsToolBusy && toolCancellation is not null;
+
+    private bool CanStartGalleryDlOperation() => !IsGalleryDlBusy;
+    private bool CanCancelGalleryDlOperation() => IsGalleryDlBusy;
+
+    /// <param name="operation">Returns the message to show.</param>
+    private async Task RunGalleryDlOperationAsync(string started, string cancelled, Func<CancellationToken, Task<string>> operation)
+    {
+        using var cancellation = new CancellationTokenSource();
+        galleryDlCancellation = cancellation;
+        IsGalleryDlBusy = true;
+        GalleryDlStatus = started;
+        try
+        {
+            GalleryDlStatus = await operation(cancellation.Token);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            GalleryDlStatus = cancelled;
+        }
+        catch (GalleryDlException exception)
+        {
+            GalleryDlStatus = exception.Message;
+        }
+        finally
+        {
+            galleryDlCancellation = null;
+            // Also after a problem, because that is when it matters what is still installed.
+            ShowGalleryDlSnapshot();
+            IsGalleryDlBusy = false;
+        }
+    }
 
     private bool TryBeginUpdateOperation(out CancellationTokenSource cancellation)
     {
@@ -408,6 +520,16 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private static string FormatYtDlpSource(ToolHealthSnapshot? snapshot) => snapshot is null
         ? "Source: Not checked"
         : $"Source: {snapshot.YtDlpSource} | {snapshot.YtDlpPath}";
+
+    private static string FormatGalleryDlVersion(GalleryDlSnapshot? snapshot) =>
+        $"gallery-dl: {snapshot?.Version ?? "Not checked"}";
+
+    private static string FormatGalleryDlSource(GalleryDlSnapshot? snapshot) => snapshot switch
+    {
+        null => "Source: Not checked",
+        { IsInstalled: false } => "Source: Not installed",
+        _ => $"Source: {snapshot.Source} | {snapshot.Path}",
+    };
 
     private static string FormatFfmpegVersion(ToolHealthSnapshot? snapshot) => snapshot is null
         ? "FFmpeg / ffprobe: Not checked"
