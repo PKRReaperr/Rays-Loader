@@ -1389,6 +1389,44 @@ public sealed class GalleryDlMaintenanceServiceTests : IDisposable
         Assert.False(settings.IsGalleryDlBusy);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnAlbumInspectionShowsTheInstalledVersionWithoutACheckOrAnUpdate(bool isManaged)
+    {
+        _settings.Current.AutomaticallyUpdateGalleryDl = false;
+        var (tool, version) = isManaged ? (Managed, "1.32.9") : (External, "1.30.0");
+        Install(tool, version);
+        var ui = new HeldUi();
+        var service = Create();
+        Assert.Null(await service.UpdateAtStartupAsync());
+        using var settings = CreateSettings(service, ui, isDevelopment: false);
+        Assert.Equal("gallery-dl: Not checked", settings.GalleryDlVersionText);
+
+        await UseAsync(service, isDownload: false);
+        await service.ObservedRead.WaitAsync(Patience);
+        ui.RunPending();
+
+        Assert.Equal($"gallery-dl: {version}", settings.GalleryDlVersionText);
+        Assert.Contains(isManaged ? "Managed by Ray's Loader" : "Another installation", settings.GalleryDlSourceText, StringComparison.Ordinal);
+        Assert.Empty(_codeberg.Requests);
+        // The listing and one version read, both of the copy that is there.
+        Assert.All(_processes.Requests, request => Assert.Equal(tool, request.FileName));
+        Assert.Single(_processes.Requests, request => request.Arguments.SequenceEqual(["--config-ignore", "--version"]));
+        AssertNothingInstalled(isManaged);
+
+        // Once it is known, using it again reads nothing more.
+        await UseAsync(service, isDownload: false);
+        await service.ObservedRead.WaitAsync(Patience);
+        Assert.Single(_processes.Requests, request => request.Arguments.SequenceEqual(["--config-ignore", "--version"]));
+    }
+
+    private void AssertNothingInstalled(bool isManaged)
+    {
+        if (isManaged) AssertOnlyManagedFile();
+        else Assert.False(File.Exists(Managed));
+    }
+
     [Fact]
     public async Task AManualCheckDuringAnAutomaticUpdateDoesNotHideHowItEnds()
     {

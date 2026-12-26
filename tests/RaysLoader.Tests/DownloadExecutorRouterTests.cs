@@ -8,9 +8,10 @@ public sealed class DownloadExecutorRouterTests
 {
     private readonly RecordingExecutor _ytDlp = new("yt-dlp folder");
     private readonly RecordingExecutor _bunkr = new("Bunkr folder");
+    private readonly RecordingExecutor _albums = new("unused");
     private readonly DownloadExecutorRouter _router;
 
-    public DownloadExecutorRouterTests() => _router = new DownloadExecutorRouter(_ytDlp, _bunkr);
+    public DownloadExecutorRouterTests() => _router = new DownloadExecutorRouter(_ytDlp, _bunkr, _albums);
 
     [Fact]
     public void ARequestBelongsToYtDlpUnlessItSaysOtherwise()
@@ -45,6 +46,18 @@ public sealed class DownloadExecutorRouterTests
 
         Assert.Equal([(task, null, cancellation.Token), (task, updates, cancellation.Token)], owner.Runs);
         Assert.Empty(other.Runs);
+    }
+
+    [Fact]
+    public async Task AnAlbumIsOnlyRead()
+    {
+        var task = new DownloadTask(DownloadRequest.ForBunkrAlbum(Album.Page, @"C:\Media"));
+
+        await _router.ExecuteAsync(task, CancellationToken.None);
+
+        Assert.Same(task, Assert.Single(_albums.Runs).Task);
+        Assert.Empty(_ytDlp.Runs);
+        Assert.Empty(_bunkr.Runs);
     }
 
     [Fact]

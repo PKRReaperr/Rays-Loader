@@ -32,6 +32,10 @@ Paste links, choose formats, set quality, and send everything straight to the qu
   <img src="assets/screenshots/add-downloads.png" alt="Add a download in Ray's Loader" width="760">
 </p>
 
+**Quick download album** reads a Bunkr album in the background and starts its videos and images. You can keep adding links while it reads. If the album also contains audio, archives, or other unsupported files, the album summary shows how many were skipped. Each video and image has its own download status.
+
+If the listing is incomplete or a video or image cannot be identified safely, the album stays in the list with an explanation. **Retry** reads it again and adds only new files.
+
 ### Customize your setup
 
 Choose your theme, accent color, output folder, and download preferences.
@@ -41,6 +45,10 @@ Choose your theme, accent color, output folder, and download preferences.
 </p>
 
 <sub>Screenshots show Blender Foundation open movies (<a href="https://studio.blender.org/films/">studio.blender.org</a>), licensed CC BY.</sub>
+
+### Keep downloading in the background
+
+Turn on **Settings > Appearance > Keep running in the system tray when closed** to let downloads go on after you close the window. Point at the tray icon to see how many downloads are complete, and click it to open the window again. To quit, use **File > Exit** or right-click the icon. Starting Ray's Loader a second time shows the window that is already running.
 
 ## Quick start
 

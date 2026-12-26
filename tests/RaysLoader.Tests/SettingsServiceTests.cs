@@ -20,6 +20,7 @@ public sealed class SettingsServiceTests : IDisposable
             AuthenticationMode = AuthenticationMode.Browser,
             BrowserCookies = "FIREFOX",
             YtDlpUpdateChannel = YtDlpUpdateChannel.Stable,
+            KeepRunningInTray = true,
         };
         await service.SaveAsync(settings);
 
@@ -32,6 +33,10 @@ public sealed class SettingsServiceTests : IDisposable
         Assert.Equal(AuthenticationMode.Browser, reloaded.AuthenticationMode);
         Assert.Equal("firefox", reloaded.BrowserCookies);
         Assert.Equal(YtDlpUpdateChannel.Stable, reloaded.YtDlpUpdateChannel);
+        Assert.True(reloaded.KeepRunningInTray);
+
+        await service.ResetAsync();
+        Assert.False(service.Current.KeepRunningInTray);
     }
 
     [Theory]
@@ -132,6 +137,8 @@ public sealed class SettingsServiceTests : IDisposable
         var settings = await new SettingsService(_directory).LoadAsync();
 
         Assert.True(settings.HasCompletedOnboarding);
+        // Closing the window keeps closing the app until the user chooses otherwise.
+        Assert.False(settings.KeepRunningInTray);
         Assert.Equal(
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"),
             settings.DefaultOutputDirectory);

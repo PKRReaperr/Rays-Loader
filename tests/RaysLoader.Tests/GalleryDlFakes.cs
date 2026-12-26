@@ -59,6 +59,10 @@ internal sealed class FakeGalleryDl(Func<string> tool) : IGalleryDlMaintenanceSe
 
     public async Task<GalleryDlSnapshot> CheckStatusAsync(CancellationToken cancellationToken = default) => LastSnapshot = await Check(cancellationToken);
 
+    /// <summary>The tools that inspections reported as used, in order.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> Observed { get; } = new();
+    public void ObserveUse(string tool) => Observed.Enqueue(tool);
+
     public async Task<GalleryDlMaintenanceResult> CheckAndUpdateAsync(CancellationToken cancellationToken = default)
     {
         var result = await Update(cancellationToken);

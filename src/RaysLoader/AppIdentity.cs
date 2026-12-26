@@ -14,8 +14,16 @@ internal static class AppIdentity
     /// </summary>
     public static ReleaseVersion? DevBuildVersion { get; } = ReadDevBuildVersion();
     public static bool ApplicationUpdatesEnabled => DevBuildVersion is not null;
+#if RAYSLOADER_TEST
+    // A DEV build with a folder of its own, so that it can run beside an installed DEV app.
+    public const string DataDirectoryName = "RaysLoaderTest";
+    public const string DisplayName = "Ray's Loader TEST";
+    public const string DevelopmentLabel = "TEST";
+#else
     public const string DataDirectoryName = "RaysLoaderDev";
     public const string DisplayName = "Ray's Loader DEV";
+    public const string DevelopmentLabel = "DEV";
+#endif
     public const string LogoAssetPath = "Assets/RaysLoader.Dev.png";
     public const string IconFileName = "RaysLoader.Dev.ico";
 #else
@@ -24,6 +32,7 @@ internal static class AppIdentity
     public static bool ApplicationUpdatesEnabled => true;
     public const string DataDirectoryName = "RaysLoader";
     public const string DisplayName = "Ray's Loader";
+    public const string DevelopmentLabel = "";
     public const string LogoAssetPath = "Assets/RaysLoader.png";
     public const string IconFileName = "RaysLoader.ico";
 #endif

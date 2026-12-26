@@ -362,13 +362,21 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
     /// <summary>
     /// Allows one run. Only a new download that starts at once, Start, and Retry do this.
     /// While an earlier run is still closing, <see cref="Release"/> schedules it afterwards.
+    /// Reading an album transfers no media, so it takes no slot and starts at once. The tool
+    /// that it runs still waits for its turn with other Bunkr requests.
     /// </summary>
     private void Authorize(Entry entry)
     {
         entry.Intent = Intent.Start;
         if (entry.IsScheduled) return;
-        _waiting.Add(entry);
         entry.IsScheduled = true;
+        if (entry.Task.Request.Provider is DownloadProvider.BunkrAlbum)
+        {
+            var run = Begin(entry, _lifetime.Token, hasSlot: false);
+            _ = Task.Run(() => RunAsync(entry, run));
+            return;
+        }
+        _waiting.Add(entry);
         _work.TrySetResult();
     }
 
@@ -456,13 +464,19 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
         {
             if (FindNext() is not { } entry) return null;
             _waiting.Remove(entry);
-            entry.Intent = Intent.None;
-            var run = new Run(entry, _dispatcher, CancellationTokenSource.CreateLinkedTokenSource(cancellationToken));
-            entry.Active = entry.Latest = run;
-            _running.Add(run);
+            var run = Begin(entry, cancellationToken, hasSlot: true);
             if (IsBunkr(entry)) _runningBunkr = run;
             return run;
         }
+    }
+
+    private Run Begin(Entry entry, CancellationToken cancellationToken, bool hasSlot)
+    {
+        entry.Intent = Intent.None;
+        var run = new Run(entry, _dispatcher, CancellationTokenSource.CreateLinkedTokenSource(cancellationToken), hasSlot);
+        entry.Active = entry.Latest = run;
+        _running.Add(run);
+        return run;
     }
 
     private async Task RunAsync(Entry entry, Run run)
@@ -471,6 +485,14 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
         try
         {
             await _executor.ExecuteAsync(task, run, run.Token).ConfigureAwait(false);
+            if (task.Listing is { } listing)
+            {
+                task.Listing = null;
+                // Part of the run, so that the queue never looks finished before the files are in it.
+                var added = NewSignal();
+                run.Enqueue(() => ReplaceAlbum(run, listing, added));
+                await added.Task.WaitAsync(run.Token).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException) when (run.Token.IsCancellationRequested)
         {
@@ -508,7 +530,7 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
                 if (!discard) _running.Remove(run);
                 Release(entry);
             }
-            _slots.Release();
+            if (run.HasSlot) _slots.Release();
             try
             {
                 if (discard) await _executor.DiscardAsync(task).ConfigureAwait(false);
@@ -519,6 +541,62 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
                 run.End();
                 SignalActivity();
             }
+        }
+    }
+
+    /// <summary>
+    /// Puts the files of an album in its place and starts them. The album only stays when there is
+    /// something to say about it. Runs on the UI thread, like everything that stops a download.
+    /// </summary>
+    private void ReplaceAlbum(Run run, BunkrAlbumFiles listing, TaskCompletionSource added)
+    {
+        // It was stopped or removed after its list was read. The run shows that itself.
+        if (run.Token.IsCancellationRequested) return;
+        try
+        {
+            var album = run.Task;
+            var known = new BunkrFileSet();
+            foreach (var task in _downloads)
+            {
+                if (task.State is not (DownloadState.Failed or DownloadState.Cancelled) && task.Request.BunkrFile is { } file &&
+                    task.OutputDirectory.Equals(album.OutputDirectory, StringComparison.OrdinalIgnoreCase)) known.Add(BunkrFileIdentity.Of(file));
+            }
+
+            var files = listing.Files.Where(request => known.Add(BunkrFileIdentity.Of(request.BunkrFile!))).ToArray();
+            foreach (var request in files) Enqueue(request, request.BunkrFile!.Name);
+
+            var problem = listing.Problem.Length == 0 && files.Length == 0 ? "Every file of this album is already in the list." : listing.Problem;
+            if (problem.Length > 0)
+            {
+                album.StatusText = "Failed";
+                album.ErrorMessage = problem;
+                album.State = DownloadState.Failed;
+            }
+            else if (listing.Skipped > 0)
+            {
+                // The album stays to say what it left out on purpose. That is not a failure, so nothing is to retry.
+                album.CurrentOperation = string.Empty;
+                album.IsProgressIndeterminate = false;
+                album.ProgressPercent = 100;
+                album.ErrorMessage = string.Empty;
+                album.StatusText = listing.SkippedText(files.Length);
+                album.AppendLog(album.StatusText);
+                album.CompletedAt = DateTimeOffset.UtcNow;
+                album.State = DownloadState.Completed;
+            }
+            else
+            {
+                // Not with Forget, which would cancel the run that is doing this.
+                lock (_sync) _entries.Remove(album.Id);
+                album.PropertyChanged -= OnTaskPropertyChanged;
+                _downloads.Remove(album);
+                SignalActivity();
+            }
+            added.TrySetResult();
+        }
+        catch (Exception exception)
+        {
+            added.TrySetException(exception);
         }
     }
 
@@ -567,7 +645,7 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
     }
 
     /// <summary>One execution of a download. Its updates are dropped once a retry replaces it.</summary>
-    private sealed class Run(Entry entry, IUiDispatcher dispatcher, CancellationTokenSource cancellation) : IUiDispatcher
+    private sealed class Run(Entry entry, IUiDispatcher dispatcher, CancellationTokenSource cancellation, bool hasSlot) : IUiDispatcher
     {
         private readonly TaskCompletionSource _ended = NewSignal();
         private volatile bool _superseded;
@@ -575,6 +653,7 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
         public Entry Entry { get; } = entry;
         public DownloadTask Task => Entry.Task;
         public CancellationToken Token { get; } = cancellation.Token;
+        public bool HasSlot { get; } = hasSlot;
         public bool IsSuperseded => _superseded;
         /// <summary>Completes when the process has ended and the queue has finished with the run. It never fails.</summary>
         public Task Ended => _ended.Task;

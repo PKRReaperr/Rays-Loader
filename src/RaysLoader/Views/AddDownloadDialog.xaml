@@ -142,7 +142,6 @@
                                             <FontIcon Margin="0,2,8,0" VerticalAlignment="Top" FontSize="16" Foreground="{ThemeResource RlDangerBrush}" Glyph="&#xEA39;" Visibility="{x:Bind ShowsProblem, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                             <TextBlock Grid.Column="1" Style="{StaticResource RlCaptionTextStyle}" Text="{x:Bind Message, Mode=OneWay}" AutomationProperties.LiveSetting="Polite" />
                                         </Grid>
-                                        <TextBlock Style="{StaticResource RlCaptionTextStyle}" Foreground="{ThemeResource RlAccentTextBrush}" Text="{x:Bind Notice, Mode=OneWay}" Visibility="{x:Bind Notice, Mode=OneWay, Converter={StaticResource StringPresenceToVisibilityConverter}}" AutomationProperties.LiveSetting="Polite" />
                                     </StackPanel>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="8" Visibility="{x:Bind IsAlbum, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -153,7 +152,7 @@
                                         IsEnabled="{x:Bind CanQuickDownload, Mode=OneWay}"
                                         Tag="{x:Bind}"
                                         Click="QuickDownload_Click"
-                                        ToolTipService.ToolTip="Add every file of this album that can be downloaded, and start them now"
+                                        ToolTipService.ToolTip="Download the whole album without waiting for its file list, which is read in the downloads list"
                                         AutomationProperties.Name="{x:Bind QuickText, Mode=OneWay, Converter={StaticResource SentenceCaseConverter}}">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <FontIcon FontSize="16" Glyph="&#xE896;" />

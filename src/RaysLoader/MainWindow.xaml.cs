@@ -12,6 +12,7 @@ using RaysLoader.ProcessManagement;
 using RaysLoader.Services;
 using RaysLoader.Settings;
 using RaysLoader.Theming;
+using RaysLoader.Tray;
 using RaysLoader.ViewModels;
 using RaysLoader.Views;
 using Windows.Graphics;
@@ -27,6 +28,9 @@ public sealed partial class MainWindow : Window
     private readonly IDownloadQueueService _downloadQueue;
     private readonly UpdateInstallCoordinator _updateInstall;
     private readonly CancellationTokenSource _lifetimeCancellation = new();
+    private readonly TrayIcon _tray;
+    private AppSettings _observedSettings;
+    private bool _trayUpdatePending;
     private bool _startupFlowStarted;
     private bool _readyToClose;
     private bool _closeInProgress;
@@ -75,6 +79,7 @@ public sealed partial class MainWindow : Window
         if (AppIdentity.IsDevelopment)
         {
             DevelopmentBadge.Visibility = Visibility.Visible;
+            DevelopmentBadgeText.Text = $"{AppIdentity.DevelopmentLabel} PREVIEW";
         }
         // A local DEV build has no app updates to check for.
         if (!AppIdentity.ApplicationUpdatesEnabled)
@@ -85,6 +90,18 @@ public sealed partial class MainWindow : Window
         ApplyMinimumWindowSize();
         RootGrid.SizeChanged += RootGrid_SizeChanged;
         AppWindow.Closing += AppWindow_Closing;
+        _tray = new TrayIcon(
+            WinRT.Interop.WindowNative.GetWindowHandle(this),
+            Path.Combine(AppContext.BaseDirectory, "Assets", AppIdentity.IconFileName),
+            AppIdentity.DisplayName);
+        _tray.OpenRequested += () => DispatcherQueue.TryEnqueue(BringToFront);
+        _tray.ExitRequested += () => DispatcherQueue.TryEnqueue(async () => await ExitAsync());
+        _tray.Lost += () => DispatcherQueue.TryEnqueue(BringToFront);
+        _observedSettings = settingsService.Current;
+        _observedSettings.PropertyChanged += Settings_PropertyChanged;
+        if (settingsService is ISettingsChangeNotifier notifier) notifier.CurrentChanged += (_, _) => DispatcherQueue.TryEnqueue(ObserveCurrentSettings);
+        viewModel.PropertyChanged += ViewModel_PropertyChanged;
+        ApplyTraySetting();
         AllItem.IsChecked = true;
         ShowDownloads();
         RootGrid.Loaded += RootGrid_Loaded;
@@ -346,7 +363,71 @@ public sealed partial class MainWindow : Window
         // WinUI does not await async Closing handlers. Keep the window alive until
         // ExitAsync has finished; it closes the window itself.
         args.Cancel = true;
+        if (TryHideToTray()) return;
         await ExitAsync();
+    }
+
+    private void Settings_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(AppSettings.KeepRunningInTray)) DispatcherQueue.TryEnqueue(ApplyTraySetting);
+    }
+
+    // A reset replaces the settings object.
+    private void ObserveCurrentSettings()
+    {
+        if (ReferenceEquals(_observedSettings, _settingsService.Current)) return;
+        _observedSettings.PropertyChanged -= Settings_PropertyChanged;
+        _observedSettings = _settingsService.Current;
+        _observedSettings.PropertyChanged += Settings_PropertyChanged;
+        ApplyTraySetting();
+    }
+
+    private void ApplyTraySetting()
+    {
+        if (_settingsService.Current.KeepRunningInTray) _tray.Show(TrayText());
+        else _tray.Hide();
+    }
+
+    private string TrayText() => TraySummary.Create(AppIdentity.DisplayName, _downloadQueue.Downloads);
+
+    // Every change of the list or of a state announces the counts. An album adds many files at once.
+    private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not nameof(MainViewModel.AllCount) || !_tray.IsVisible || _trayUpdatePending) return;
+        _trayUpdatePending = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            _trayUpdatePending = false;
+            _tray.Update(TrayText());
+        });
+    }
+
+    /// <summary>
+    /// Hides the window if the user wants that. Returns false when the app has to close instead,
+    /// which includes an icon that Windows did not accept: nothing could bring the window back.
+    /// </summary>
+    private bool TryHideToTray()
+    {
+        if (_closeInProgress || !_settingsService.Current.KeepRunningInTray || _tray.IsSessionEnding ||
+            _updateInstall.State is UpdateInstallState.Launching or UpdateInstallState.Launched) return false;
+        // Adds an icon that Windows refused before, for example while Explorer was starting.
+        _tray.Show(TrayText());
+        if (!_tray.IsVisible) return false;
+        // Commits the text of a NumberBox. An invalid setting stays in the editor until the app exits.
+        SettingsNavigationItem.Focus(FocusState.Programmatic);
+        CaptureWindowPlacement(AppWindow, _settingsService.Current);
+        AppWindow.Hide();
+        _ = App.Services.GetRequiredService<SettingsAutoSaveService>().FlushAsync();
+        return true;
+    }
+
+    /// <summary>Shows the window, also from the system tray or the taskbar.</summary>
+    public void BringToFront()
+    {
+        if (_readyToClose) return;
+        AppWindow.Show();
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter) presenter.Restore();
+        Activate();
+        SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
     }
 
     /// <summary>
@@ -366,6 +447,7 @@ public sealed partial class MainWindow : Window
 
         // From here on the app is closing: the user can no longer keep it open.
         SetInputEnabled(false);
+        App.ReleaseSingleInstance();
         try
         {
             _lifetimeCancellation.Cancel();
@@ -391,6 +473,7 @@ public sealed partial class MainWindow : Window
             // Whatever went wrong, the user asked to close the app.
             System.Diagnostics.Debug.WriteLine(exception);
         }
+        _tray.Dispose();
         _readyToClose = true;
         Close();
     }
@@ -418,6 +501,7 @@ public sealed partial class MainWindow : Window
         if (_updateInstall.State is UpdateInstallState.Launched) return true;
 
         SetInputEnabled(true);
+        BringToFront();
         var dialog = new ContentDialog
         {
             Title = "Settings could not be saved",
@@ -446,6 +530,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Names temporary folders that are still in use, which can be large and would otherwise go unnoticed.</summary>
     private async Task ReportLeftBehindAsync(IReadOnlyList<string> folders, string buttonText)
     {
+        BringToFront();
         var dialog = new ContentDialog
         {
             Title = "Some temporary files could not be deleted",
@@ -564,6 +649,10 @@ public sealed partial class MainWindow : Window
     }
 
     [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(IntPtr window);
+
+    [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr window);
 
     [DllImport("shcore.dll")]
@@ -589,8 +678,8 @@ public sealed partial class MainWindow : Window
         var version = typeof(MainWindow).Assembly.GetName().Version;
         var release = version is null ? string.Empty : $"{version.Major}.{version.Minor}.{version.Build}";
         // Several DEV builds share a release number, so an installed one also shows its build version.
-        if (AppIdentity.DevBuildVersion is { } devBuildVersion) return $"DEV {release}\n{devBuildVersion}";
-        if (AppIdentity.IsDevelopment) return $"DEV {release}";
+        if (AppIdentity.DevBuildVersion is { } devBuildVersion) return $"{AppIdentity.DevelopmentLabel} {release}\n{devBuildVersion}";
+        if (AppIdentity.IsDevelopment) return $"{AppIdentity.DevelopmentLabel} {release}";
         return version is null ? string.Empty : $"Version {release}";
     }
 

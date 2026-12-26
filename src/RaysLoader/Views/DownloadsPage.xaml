@@ -199,7 +199,7 @@
                                                 Style="{StaticResource RlMetadataTextStyle}"
                                                 MaxLines="1"
                                                 Text="{x:Bind views:DownloadRowText.Detail(State, CurrentOperation, StatusText, DownloadSpeed, Eta), Mode=OneWay}"
-                                                Visibility="{x:Bind views:DownloadRowText.ShowsDetail(State), Mode=OneWay}" />
+                                                Visibility="{x:Bind views:DownloadRowText.ShowsDetail(State, StatusText), Mode=OneWay}" />
                                             <TextBlock
                                                 Style="{StaticResource RlMetadataTextStyle}"
                                                 Foreground="{ThemeResource RlTextSecondaryBrush}"

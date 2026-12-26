@@ -60,6 +60,7 @@ public sealed partial class AppSettings : ObservableObject
     [ObservableProperty] private bool confirmBeforeStoppingAll = true;
     [ObservableProperty] private bool rememberWindowPlacement = true;
     [ObservableProperty] private bool startMinimized;
+    [ObservableProperty] private bool keepRunningInTray;
     [ObservableProperty] private bool showCompletionNotifications = true;
     [ObservableProperty] private bool automaticallyCheckForUpdates = true;
     [ObservableProperty] private bool automaticallyUpdateYtDlp = true;

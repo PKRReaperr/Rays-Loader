@@ -13,6 +13,12 @@ public interface IBunkrInspectionService
     /// one inspection, and its listing is reused until a call asks for a refresh.
     /// </summary>
     Task<BunkrInspectionResult> InspectAsync(BunkrSource source, bool refresh = false, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Keeps an inspection that is running for the next caller, so that the current one can leave
+    /// without ending it. It ends as usual when nobody asks for it soon.
+    /// </summary>
+    void HandOver(BunkrSource source);
 }
 
 internal sealed record BunkrInspectionLimits
@@ -34,6 +40,9 @@ internal sealed record BunkrInspectionLimits
     public TimeSpan MaximumWait { get; init; } = TimeSpan.FromSeconds(90);
 
     public int MaximumKeptListings { get; init; } = 16;
+
+    /// <summary>How long an inspection that was handed over goes on without a caller.</summary>
+    public TimeSpan HandOverTime { get; init; } = TimeSpan.FromSeconds(30);
 }
 
 /// <summary>Runs gallery-dl, tested with version 1.32.22, for one Bunkr link at a time.</summary>
@@ -94,7 +103,9 @@ public sealed class BunkrInspectionService : IBunkrInspectionService
                 inspection.Task = Task.Run(() => RunSharedAsync(key, started, proxy), CancellationToken.None);
             }
 
-            inspection.Callers++;
+            // The place that was kept for this call already counts as a caller.
+            if (inspection.Reservation is null) inspection.Callers++;
+            inspection.Reservation = null;
         }
 
         try
@@ -105,6 +116,30 @@ public sealed class BunkrInspectionService : IBunkrInspectionService
         {
             Leave(key, inspection);
         }
+    }
+
+    public void HandOver(BunkrSource source)
+    {
+        lock (_sync)
+        {
+            foreach (var (key, inspection) in _running)
+            {
+                if (key.Source != source || inspection.Reservation is not null) continue;
+                inspection.Callers++;
+                _ = ExpireAsync(key, inspection, inspection.Reservation = new object());
+            }
+        }
+    }
+
+    private async Task ExpireAsync(InspectionKey key, SharedInspection inspection, object reservation)
+    {
+        await Task.Delay(_limits.HandOverTime).ConfigureAwait(false);
+        lock (_sync)
+        {
+            if (!ReferenceEquals(inspection.Reservation, reservation)) return;
+            inspection.Reservation = null;
+        }
+        Leave(key, inspection);
     }
 
     private void Leave(InspectionKey key, SharedInspection inspection)
@@ -145,6 +180,8 @@ public sealed class BunkrInspectionService : IBunkrInspectionService
     private async Task<BunkrInspectionResult> RunInTurnAsync(InspectionKey key, string? proxy, CancellationToken cancellationToken)
     {
         await _gate.EnterAsync(cancellationToken).ConfigureAwait(false);
+        // The tool that answered, so that the settings can show it without a check by hand.
+        string? answered = null;
         try
         {
             // It can have been replaced while this was waiting, but not during the turn.
@@ -169,6 +206,8 @@ public sealed class BunkrInspectionService : IBunkrInspectionService
                     _gate.RunEnded(diagnostics, recovered: result is { Problem: BunkrInspectionProblem.None });
                 }
 
+                if (result.Problem is not BunkrInspectionProblem.LaunchFailed) answered = tool;
+
                 // Another run asks about every file again, so it only happens when this one gave nothing.
                 var mayRecover = result is { Status: BunkrListingStatus.Failed, Problem: BunkrInspectionProblem.RateLimited or BunkrInspectionProblem.Network };
                 if (!mayRecover || attempt >= _limits.MaximumAttempts || _gate.ExcessiveCooldown is not null) return result;
@@ -178,6 +217,8 @@ public sealed class BunkrInspectionService : IBunkrInspectionService
         finally
         {
             _gate.Leave();
+            // After the turn, because reading the version must not keep the next link waiting.
+            if (answered is not null) _galleryDl.ObserveUse(answered);
         }
     }
 
@@ -249,5 +290,8 @@ public sealed class BunkrInspectionService : IBunkrInspectionService
         public CancellationTokenSource Cancellation { get; } = new();
 
         public int Callers { get; set; }
+
+        /// <summary>Set while one of the callers is only a place that is kept for the next one.</summary>
+        public object? Reservation { get; set; }
     }
 }

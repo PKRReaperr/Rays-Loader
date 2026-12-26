@@ -166,7 +166,18 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <Grid RowSpacing="8">
+    <!--
+        In a low window the controls would leave the files no room, so the whole picker scrolls as one, and the files keep
+        at least one whole row. The scroll viewer gives PickerRoot a fixed height, so that the tiles stay virtualized; where the
+        window is high enough, that height is the offered one and nothing scrolls.
+    -->
+    <ScrollViewer
+        SizeChanged="PickerScroller_SizeChanged"
+        HorizontalScrollBarVisibility="Disabled"
+        HorizontalScrollMode="Disabled"
+        VerticalScrollBarVisibility="Auto"
+        VerticalScrollMode="Auto">
+    <Grid x:Name="PickerRoot" Height="384" RowSpacing="8" VerticalAlignment="Top">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -385,4 +396,5 @@
             <Button Grid.Column="2" Style="{StaticResource RlSecondaryButtonStyle}" Command="{x:Bind Files.ClearSelectionCommand}" Content="Clear all" ToolTipService.ToolTip="Clear the whole selection of this album" AutomationProperties.Name="Clear the whole selection of this album" />
         </Grid>
     </Grid>
+    </ScrollViewer>
 </UserControl>

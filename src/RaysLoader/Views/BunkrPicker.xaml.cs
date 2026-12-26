@@ -23,6 +23,10 @@ public sealed partial class BunkrPicker : UserControl
     // Of a cell, with the margin around its tile. The least one still has a usable picture above the name and the size.
     private const double MinimumTileHeight = 120;
     private const double PreferredTileHeight = 188;
+    // Five control rows, their gaps and a complete row of tiles, even in a short dialog.
+    private const double MinimumPickerHeight = 384;
+    // Keeps the controls clear of the scroll bar of the picker, which lies over the content.
+    private const double ScrollBarReserve = 12;
 
     // The tiles that are on screen. Only they may load a preview.
     private readonly Dictionary<SelectorItem, BunkrItemViewModel> _shown = [];
@@ -86,6 +90,16 @@ public sealed partial class BunkrPicker : UserControl
         args.ItemContainer.IsEnabled = item.CanSelect;
         args.ItemContainer.SetBinding(AutomationProperties.NameProperty, new Binding { Source = item, Path = new PropertyPath(nameof(item.AccessibleName)), Mode = BindingMode.OneWay });
         _ = item.LoadPreviewAsync();
+    }
+
+    // Only the grid measures its children. Give it a finite height so the inner GridView
+    // remains virtualized even while the outer ScrollViewer offers unlimited space.
+    private void PickerScroller_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var height = Math.Max(MinimumPickerHeight, Math.Floor(e.NewSize.Height));
+        var right = e.NewSize.Height < MinimumPickerHeight ? ScrollBarReserve : 0;
+        if (PickerRoot.Height != height) PickerRoot.Height = height;
+        if (PickerRoot.Margin.Right != right) PickerRoot.Margin = new Thickness(0, 0, right, 0);
     }
 
     private void Tiles_SizeChanged(object sender, SizeChangedEventArgs e) => FitTiles();

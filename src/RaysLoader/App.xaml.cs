@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.Windows.AppLifecycle;
+using System.Runtime.InteropServices;
 using RaysLoader.ProcessManagement;
 using RaysLoader.Services;
 using RaysLoader.Theming;
@@ -28,6 +30,9 @@ public partial class App : Application
     {
         try
         {
+            // Before anything is read, because the running app owns the settings and the downloads.
+            if (await ShowRunningAppAsync()) Environment.Exit(0);
+
             var settings = new SettingsService(AppIdentity.DataDirectory, importLegacySettings: !AppIdentity.IsDevelopment);
             await settings.LoadAsync();
             // Before any XAML loads, so every control resolves the accent brushes.
@@ -52,7 +57,8 @@ public partial class App : Application
             services.AddSingleton<BunkrDownloadExecutor>();
             services.AddSingleton<IDownloadExecutor>(provider => new DownloadExecutorRouter(
                 provider.GetRequiredService<IYtDlpService>(),
-                provider.GetRequiredService<BunkrDownloadExecutor>()));
+                provider.GetRequiredService<BunkrDownloadExecutor>(),
+                new BunkrAlbumExecutor(provider.GetRequiredService<IBunkrInspectionService>(), provider.GetRequiredService<IUiDispatcher>())));
             services.AddSingleton<ISupportedSitesService, SupportedSitesService>();
             // An installed DEV build updates from the DEV channel and compares build versions.
             var updatesDirectory = Path.Combine(settings.SettingsDirectory, "updates");
@@ -98,6 +104,53 @@ public partial class App : Application
             throw;
         }
     }
+
+    /// <summary>
+    /// Allows one running copy of each edition. The first one can be in the system tray, where a
+    /// second one would be mistaken for it, with another list of downloads. Returns whether there
+    /// is a first one, which then shows its window.
+    /// </summary>
+    private static async Task<bool> ShowRunningAppAsync()
+    {
+        try
+        {
+            var dispatcher = DispatcherQueue.GetForCurrentThread();
+            var first = AppInstance.FindOrRegisterForKey(AppIdentity.DataDirectoryName);
+            if (first.IsCurrent)
+            {
+                first.Activated += (_, _) => dispatcher.TryEnqueue(() => MainWindow?.BringToFront());
+                return false;
+            }
+
+            AllowSetForegroundWindow(first.ProcessId);
+            await first.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs());
+            return true;
+        }
+        catch (Exception exception)
+        {
+            // The first one may have just closed. A second window is better than none.
+            System.Diagnostics.Debug.WriteLine(exception);
+            return false;
+        }
+    }
+
+    /// <summary>The app is closing, so one that is started from now on is a new one.</summary>
+    internal static void ReleaseSingleInstance()
+    {
+        try
+        {
+            AppInstance.GetCurrent().UnregisterKey();
+        }
+        catch (Exception exception)
+        {
+            // It ends with the process anyway, and must not keep the downloads from being stopped.
+            System.Diagnostics.Debug.WriteLine(exception);
+        }
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AllowSetForegroundWindow(uint processId);
 
     /// <summary>
     /// Finishes what the installer would interrupt: a yt-dlp update that is replacing files, and

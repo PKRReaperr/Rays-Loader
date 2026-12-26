@@ -3,7 +3,7 @@ using RaysLoader.Models;
 namespace RaysLoader.Services;
 
 /// <summary>Gives every download to the backend that its request names, and to no other.</summary>
-public sealed class DownloadExecutorRouter(IDownloadExecutor ytDlp, IDownloadExecutor bunkr) : IDownloadExecutor
+public sealed class DownloadExecutorRouter(IDownloadExecutor ytDlp, IDownloadExecutor bunkr, IDownloadExecutor bunkrAlbums) : IDownloadExecutor
 {
     public async Task ExecuteAsync(DownloadTask task, CancellationToken cancellationToken) =>
         await FindOwner(task).ExecuteAsync(task, cancellationToken).ConfigureAwait(false);
@@ -32,6 +32,8 @@ public sealed class DownloadExecutorRouter(IDownloadExecutor ytDlp, IDownloadExe
         // Bunkr details without their provider are a mistake that yt-dlp must not be asked to guess about.
         { Provider: DownloadProvider.YtDlp, BunkrFile: null } => ytDlp,
         { Provider: DownloadProvider.Bunkr } => bunkr,
+        // It keeps no files, so it is not asked to discard any above.
+        { Provider: DownloadProvider.BunkrAlbum, BunkrFile: null } => bunkrAlbums,
         _ => null,
     };
 }

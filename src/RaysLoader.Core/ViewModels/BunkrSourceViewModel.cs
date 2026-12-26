@@ -17,6 +17,8 @@ public enum BunkrSourceState
     Cancelled,
     /// <summary>A link that claims to be from Bunkr but is not passed to any tool.</summary>
     Invalid,
+    /// <summary>Quick download has put the album in the downloads list, which reads it. It is no longer part of the batch.</summary>
+    Queued,
 }
 
 /// <summary>
@@ -28,9 +30,9 @@ public sealed partial class BunkrSourceViewModel : ObservableObject, IDisposable
     private readonly IBunkrInspectionService _inspections;
     private readonly IBunkrPreviewService _previews;
     private Inspection? _running;
-    private object? _quick;
     private bool _isOnScreen;
     private bool _disposed;
+    private string? _queuedTitle;
     // Outlives a listing, so that reading the album again keeps what was selected.
     private BunkrSelection? _selected;
 
@@ -40,12 +42,6 @@ public sealed partial class BunkrSourceViewModel : ObservableObject, IDisposable
 
     /// <summary>The user agreed to go on with a listing that is known to be incomplete.</summary>
     [ObservableProperty] private bool acceptsPartial;
-
-    /// <summary>What the last quick download did, or why it did nothing.</summary>
-    [ObservableProperty] private string notice = string.Empty;
-
-    /// <summary>Quick download has added this album, so it is no longer part of the batch.</summary>
-    [ObservableProperty] private bool isQueued;
 
     internal BunkrSourceViewModel(PastedLink link, IBunkrInspectionService inspections, IBunkrPreviewService previews)
     {
@@ -69,21 +65,21 @@ public sealed partial class BunkrSourceViewModel : ObservableObject, IDisposable
     public bool IsAlbum => Source?.Kind is BunkrSourceKind.Album;
     public bool IsPending => State is BunkrSourceState.Waiting or BunkrSourceState.Loading;
     public bool IsReady => State is BunkrSourceState.Ready;
+    public bool IsQueued => State is BunkrSourceState.Queued;
     public bool IsPartial => IsReady && Result?.Status is BunkrListingStatus.Partial;
 
     /// <summary>The link gave nothing, and has to be retried or removed before the batch can be queued.</summary>
     public bool HasFailed => State is BunkrSourceState.Failed or BunkrSourceState.Cancelled or BunkrSourceState.Invalid;
-    public bool NeedsConsent => IsPartial && !AcceptsPartial && !IsQueued;
+    public bool NeedsConsent => IsPartial && !AcceptsPartial;
 
     /// <summary>Whether this link lets the batch be queued. A partial album only matters once something in it is selected.</summary>
     internal bool AllowsBatch => !IsPending && !HasFailed && (!NeedsConsent || SelectedItems.Count == 0);
 
-    internal IReadOnlyList<BunkrItemViewModel> SelectedItems => IsReady && !IsQueued && Picker is { } files ? files.SelectedItems.ToArray() : [];
+    internal IReadOnlyList<BunkrItemViewModel> SelectedItems => IsReady && Picker is { } files ? files.SelectedItems.ToArray() : [];
 
-    public bool IsQuickPending => _quick is not null;
-    public bool CanQuickDownload => IsAlbum && !IsQueued && !IsQuickPending && !NeedsConsent &&
-        (IsPending || (IsReady && Picker is { EligibleItems.Count: > 0 }));
-    public bool CanChooseFiles => IsAlbum && IsReady && !IsQueued;
+    /// <summary>The downloads list reads the album, so there is no need to wait for it here, or to agree to missing files.</summary>
+    public bool CanQuickDownload => IsAlbum && (IsPending || (IsReady && Picker is { EligibleItems.Count: > 0 }));
+    public bool CanChooseFiles => IsAlbum && IsReady;
     public bool CanCancel => State is BunkrSourceState.Loading;
     public bool CanRetry => Source is not null && !IsPending && !IsQueued;
     public string RetryText => HasFailed || IsPartial ? "RETRY" : "REFRESH";
@@ -96,6 +92,7 @@ public sealed partial class BunkrSourceViewModel : ObservableObject, IDisposable
 
     public string Title => Source is null ? "Unsupported Bunkr link"
         : !IsAlbum ? File?.Title ?? "Bunkr file"
+        : _queuedTitle is { } queued ? queued
         : Result?.Album?.Title is { Length: > 0 } title ? title
         : "Bunkr album";
 
@@ -113,7 +110,7 @@ public sealed partial class BunkrSourceViewModel : ObservableObject, IDisposable
             var parts = new List<string> { $"{BunkrPickerViewModel.Count(files.EligibleItems.Count, "file")} available" };
             if (files.SkippedCount > 0) parts.Add($"{files.SkippedCount} skipped");
             if (files.EligibleItems.Count > 0) parts.Add(BunkrPickerViewModel.SizeSummary(files.EligibleItems));
-            if (IsAlbum && !IsQueued) parts.Add($"{files.SelectedCount} selected");
+            if (IsAlbum) parts.Add($"{files.SelectedCount} selected");
             return string.Join("  /  ", parts);
         }
     }
@@ -121,8 +118,8 @@ public sealed partial class BunkrSourceViewModel : ObservableObject, IDisposable
     public string Message => State switch
     {
         BunkrSourceState.Waiting => "Waiting to read this link.",
-        BunkrSourceState.Loading when IsQuickPending => "Reading the album. Its files are added to the queue as soon as they are listed.",
         BunkrSourceState.Loading => "Reading the file list. A large album takes minutes, and a Bunkr download that is running has to finish first.",
+        BunkrSourceState.Queued => "Added to the downloads list. Its files start there as soon as the album has been read.",
         BunkrSourceState.Cancelled => "Reading this link was cancelled.",
         BunkrSourceState.Invalid => LinkProblem switch
         {
@@ -131,7 +128,7 @@ public sealed partial class BunkrSourceViewModel : ObservableObject, IDisposable
             BunkrLinkProblem.Port => "This link names a port, so it was not opened. Use the plain link.",
             _ => "Only links to one Bunkr album or file are supported.",
         },
-        _ when Result is { } result => result.Message + MissingText(result) + IdentityText(result) + RetryAfterText(result),
+        _ when Result is { } result => result.Message + result.MissingText + IdentityText(result) + result.RetryAfterText,
         _ => string.Empty,
     };
 
@@ -153,12 +150,11 @@ public sealed partial class BunkrSourceViewModel : ObservableObject, IDisposable
         var inspection = _running = new Inspection();
         SetListing(null);
         AcceptsPartial = false;
-        Notice = string.Empty;
         State = BunkrSourceState.Loading;
         return inspection.Task = RunAsync(inspection, Source, refresh && !isFirst);
     }
 
-    /// <summary>Stops reading because the user asked for it. A quick download that waits for the listing is dropped too.</summary>
+    /// <summary>Stops reading because the user asked for it.</summary>
     [RelayCommand]
     private void Cancel()
     {
@@ -172,9 +168,7 @@ public sealed partial class BunkrSourceViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void AcceptPartial()
     {
-        if (!NeedsConsent) return;
-        Notice = string.Empty;
-        AcceptsPartial = true;
+        if (NeedsConsent) AcceptsPartial = true;
     }
 
     /// <summary>Forgets the listing because it was read under other conditions, such as another proxy.</summary>
@@ -185,39 +179,19 @@ public sealed partial class BunkrSourceViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Waits until the listing is there and returns its files in album order, or null when there is
-    /// nothing to queue. Joins an inspection that is running. It loads no previews and ignores what
-    /// is filtered or selected.
+    /// Lets the downloads list go on with an inspection that is running. Call it before the album
+    /// is added there, and <see cref="MarkQueued"/> afterwards.
     /// </summary>
-    internal async Task<IReadOnlyList<BunkrItemViewModel>?> WaitForQuickDownloadAsync()
+    internal void HandOver()
     {
-        if (!CanQuickDownload) return null;
-        var quick = _quick = new object();
-        Notice = string.Empty;
-        NotifyAll();
-        try
-        {
-            await InspectAsync(refresh: false);
-            // Something else may have cancelled or replaced this wait, even with another one.
-            if (_disposed || !ReferenceEquals(_quick, quick)) return null;
-        }
-        finally
-        {
-            if (ReferenceEquals(_quick, quick))
-            {
-                _quick = null;
-                NotifyAll();
-            }
-        }
+        if (_running is not null) _inspections.HandOver(Source!);
+    }
 
-        if (!IsReady || Picker is not { } files) return null;
-        if (NeedsConsent)
-        {
-            Notice = "Nothing was added yet. Retry, or accept the files that are listed.";
-            return null;
-        }
-
-        return files.EligibleItems;
+    internal void MarkQueued()
+    {
+        // The listing with the title is not kept.
+        _queuedTitle = Title;
+        Stop(BunkrSourceState.Queued);
     }
 
     /// <summary>Call it when the row comes on screen. A single file then shows its preview.</summary>
@@ -237,7 +211,6 @@ public sealed partial class BunkrSourceViewModel : ObservableObject, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _quick = null;
         var running = _running;
         _running = null;
         Picker?.Dispose();
@@ -280,12 +253,10 @@ public sealed partial class BunkrSourceViewModel : ObservableObject, IDisposable
 
     private void Stop(BunkrSourceState next)
     {
-        _quick = null;
         var running = _running;
         _running = null;
         SetListing(null);
         AcceptsPartial = false;
-        Notice = string.Empty;
         State = next;
         // Last, because it can run other code at once.
         running?.Cancellation.Cancel();
@@ -319,7 +290,6 @@ public sealed partial class BunkrSourceViewModel : ObservableObject, IDisposable
 
     partial void OnStateChanged(BunkrSourceState value) => NotifyAll();
     partial void OnAcceptsPartialChanged(bool value) => NotifyAll();
-    partial void OnIsQueuedChanged(bool value) => NotifyAll();
 
     private void NotifyAll()
     {
@@ -327,9 +297,6 @@ public sealed partial class BunkrSourceViewModel : ObservableObject, IDisposable
         OnPropertyChanged(string.Empty);
         Changed?.Invoke(this, EventArgs.Empty);
     }
-
-    private static string MissingText(BunkrInspectionResult result) =>
-        result.MissingCount is > 0 and var missing ? $" At least {missing} of them could not be listed." : string.Empty;
 
     private static string IdentityText(BunkrInspectionResult result)
     {
@@ -339,11 +306,6 @@ public sealed partial class BunkrSourceViewModel : ObservableObject, IDisposable
                 ? " It cannot be downloaded, because Bunkr gave no file ID that can be checked. Read the link again later."
                 : $" {BunkrPickerViewModel.Count(count, "file")} cannot be selected, because Bunkr gave no file ID that can be checked. Read the album again later.";
     }
-
-    private static string RetryAfterText(BunkrInspectionResult result) =>
-        result.Status is BunkrListingStatus.Failed or BunkrListingStatus.Partial && result.RetryAfter is { } wait && wait > TimeSpan.Zero
-            ? $" Try again in about {BunkrPickerViewModel.Count((int)Math.Ceiling(wait.TotalMinutes), "minute")}."
-            : string.Empty;
 
     private sealed class Inspection
     {

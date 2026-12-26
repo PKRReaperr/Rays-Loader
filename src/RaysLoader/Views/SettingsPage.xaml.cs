@@ -51,6 +51,7 @@ public sealed partial class SettingsPage : Page
     // The one page of both editions, so that what is tested in DEV is what the public app gets. Only these texts differ.
     private Visibility DevelopmentVisibility => VisibleWhen(AppIdentity.IsDevelopment);
     private Visibility UninstallVisibility => VisibleWhen(AppIdentity.ApplicationUpdatesEnabled);
+    private string DevelopmentHint => $"These settings apply only to {AppIdentity.DisplayName}.";
     private string UpdatesTitle => $"{AppIdentity.DisplayName} updates";
     private string UpdatesDescription => AppIdentity.IsDevelopment
         ? "DEV builds are test builds published from the dev branch. yt-dlp and gallery-dl are updated separately in Engine."

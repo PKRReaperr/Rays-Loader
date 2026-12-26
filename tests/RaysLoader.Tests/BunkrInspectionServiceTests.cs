@@ -43,6 +43,8 @@ public sealed class BunkrInspectionServiceTests
         Assert.NotNull(request.MaximumLineLength);
         Assert.Equal(BunkrListingStatus.Uncertain, result.Status);
         Assert.Equal(Uuid(1), Assert.Single(result.Items).Uuid);
+        // So that the settings can show the version in use without a check by hand.
+        Assert.Equal([Tool], _galleryDl.Observed.ToArray());
     }
 
     [Theory]
@@ -110,6 +112,7 @@ public sealed class BunkrInspectionServiceTests
         Assert.Equal(BunkrInspectionProblem.MissingTool, result.Problem);
         Assert.Contains("Bunkr links only", result.Message, StringComparison.Ordinal);
         Assert.Empty(_runner.Requests);
+        Assert.Empty(_galleryDl.Observed);
     }
 
     [Fact]
@@ -163,6 +166,7 @@ public sealed class BunkrInspectionServiceTests
         await Task.WhenAll(first, second).WaitAsync(Patience);
 
         Assert.Equal([Tool, Managed], _runner.Requests.Select(request => request.FileName));
+        Assert.Equal([Tool, Managed], _galleryDl.Observed.ToArray());
     }
 
     [Fact]
@@ -175,6 +179,8 @@ public sealed class BunkrInspectionServiceTests
         Assert.Equal(BunkrInspectionProblem.LaunchFailed, result.Problem);
         Assert.DoesNotContain("Fake tools", result.Message + result, StringComparison.Ordinal);
         Assert.Single(_runner.Requests);
+        // A tool that did not start says nothing about which version is installed.
+        Assert.Empty(_galleryDl.Observed);
     }
 
     [Fact]
@@ -348,6 +354,78 @@ public sealed class BunkrInspectionServiceTests
 
         Assert.Equal(BunkrListingStatus.Uncertain, (await kept.WaitAsync(Patience)).Status);
         Assert.Single(_runner.Requests);
+    }
+
+    /// <summary>The dialog closes while its album is read, and the queue goes on with the same process.</summary>
+    [Fact]
+    public async Task AnInspectionThatIsHandedOverOutlivesItsCaller()
+    {
+        var finish = _runner.PrintsWhenAllowed(Listing(File(1)));
+        using var dialog = new CancellationTokenSource();
+        var service = CreateService();
+        var first = service.InspectAsync(Album, cancellationToken: dialog.Token);
+        await _runner.Started.WaitAsync(Patience);
+
+        service.HandOver(Album);
+        service.HandOver(Album);
+        await dialog.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first.WaitAsync(Patience));
+        using var queue = new CancellationTokenSource();
+        var next = service.InspectAsync(Album, cancellationToken: queue.Token);
+        Assert.Equal(0, _runner.Stopped);
+
+        finish.SetResult();
+        Assert.Single((await next.WaitAsync(Patience)).Items);
+        Assert.Single(_runner.Requests);
+    }
+
+    [Fact]
+    public async Task WhoTakesAnInspectionOverCanStillCancelIt()
+    {
+        _runner.RunsUntilStopped();
+        using var dialog = new CancellationTokenSource();
+        using var queue = new CancellationTokenSource();
+        var service = CreateService();
+        var first = service.InspectAsync(Album, cancellationToken: dialog.Token);
+        await _runner.Started.WaitAsync(Patience);
+        service.HandOver(Album);
+        await dialog.CancelAsync();
+        var next = service.InspectAsync(Album, cancellationToken: queue.Token);
+
+        await queue.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first.WaitAsync(Patience));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next.WaitAsync(Patience));
+        await WaitUntilStoppedAsync();
+    }
+
+    [Fact]
+    public async Task AnInspectionThatNobodyTakesOverEnds()
+    {
+        _runner.RunsUntilStopped();
+        using var dialog = new CancellationTokenSource();
+        var service = CreateService(new BunkrInspectionLimits { HandOverTime = TimeSpan.FromMilliseconds(50) });
+        var first = service.InspectAsync(Album, cancellationToken: dialog.Token);
+        await _runner.Started.WaitAsync(Patience);
+
+        service.HandOver(Album);
+        await dialog.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first.WaitAsync(Patience));
+        await WaitUntilStoppedAsync();
+    }
+
+    [Fact]
+    public void HandingOverWithoutAnInspectionDoesNothing()
+    {
+        CreateService().HandOver(Album);
+        Assert.Empty(_runner.Requests);
+    }
+
+    private async Task WaitUntilStoppedAsync()
+    {
+        using var timeout = new CancellationTokenSource(Patience);
+        while (_runner.Stopped == 0) await Task.Delay(5, timeout.Token);
     }
 
     [Fact]

@@ -39,7 +39,9 @@ public sealed class DownloadTask : ObservableObject
     public string Url => Request.Url;
 
     /// <summary>Short format label for lists, such as "MP4 1080p" or "MP3 192K".</summary>
-    public string FormatSummary => Request.BunkrFile is { } original
+    public string FormatSummary => Request.Provider is DownloadProvider.BunkrAlbum
+        ? "BUNKR ALBUM"
+        : Request.BunkrFile is { } original
         ? $"{Path.GetExtension(original.Name).TrimStart('.').ToUpperInvariant()} ORIGINAL".Trim()
         : Request.Mode is DownloadMode.AudioOnly
         ? $"{Request.AudioFormat.ToUpperInvariant()} {Request.AudioBitrate}".Trim()
@@ -51,6 +53,9 @@ public sealed class DownloadTask : ObservableObject
         : string.Empty;
     public string OutputDirectory => Request.OutputDirectory;
     public DateTimeOffset CreatedAt { get; }
+
+    /// <summary>What reading an album found, until the queue has added it.</summary>
+    internal BunkrAlbumFiles? Listing { get; set; }
 
     public string Title { get => _title; set => SetProperty(ref _title, value); }
     public string OutputFilename { get => _outputFilename; set => SetProperty(ref _outputFilename, value); }

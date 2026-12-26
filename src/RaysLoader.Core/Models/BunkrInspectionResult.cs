@@ -111,6 +111,14 @@ public sealed record BunkrInspectionResult
         },
     };
 
+    /// <summary>Follows <see cref="Message"/>. Empty when it is not known how many files are missing.</summary>
+    internal string MissingText => MissingCount is > 0 and var missing ? $" At least {missing} of them could not be listed." : string.Empty;
+
+    /// <summary>Follows <see cref="Message"/>. Empty when the site did not ask to wait.</summary>
+    internal string RetryAfterText => Status is BunkrListingStatus.Failed or BunkrListingStatus.Partial && RetryAfter is { } wait && wait > TimeSpan.Zero
+        ? (int)Math.Ceiling(wait.TotalMinutes) is var minutes && minutes == 1 ? " Try again in about 1 minute." : $" Try again in about {minutes} minutes."
+        : string.Empty;
+
     /// <summary>Leaves out names and links, which are private.</summary>
     public override string ToString() => $"{Source}: {Status}, {Problem}, {Issues}, {Items.Count} listed";
 

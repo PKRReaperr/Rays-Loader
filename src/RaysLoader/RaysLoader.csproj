@@ -7,6 +7,7 @@
     <AssemblyName>RaysLoader</AssemblyName>
     <PublicRelease Condition="'$(PublicRelease)' == ''">false</PublicRelease>
     <DefineConstants Condition="'$(PublicRelease)' != 'true'">$(DefineConstants);RAYSLOADER_DEV</DefineConstants>
+    <DefineConstants Condition="'$(PublicRelease)' != 'true' and '$(TestBuild)' == 'true'">$(DefineConstants);RAYSLOADER_TEST</DefineConstants>
     <Product Condition="'$(PublicRelease)' == 'true'">Ray's Loader</Product>
     <Product Condition="'$(PublicRelease)' != 'true'">Ray's Loader DEV</Product>
     <Description>Ray's Loader is a modern Windows 11 media downloader powered by yt-dlp.</Description>

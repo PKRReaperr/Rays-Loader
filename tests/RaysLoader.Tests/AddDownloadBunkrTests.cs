@@ -168,7 +168,7 @@ public sealed class AddDownloadBunkrTests : IDisposable
         Assert.True(Source.IsReady);
         Assert.False(_viewModel.CanQueue);
         Assert.Contains("not a link", _viewModel.ErrorMessage);
-        Assert.True(await QuickAsync());
+        Assert.True(Quick());
         Assert.True(_viewModel.HasOtherWork);
     }
 
@@ -313,7 +313,7 @@ public sealed class AddDownloadBunkrTests : IDisposable
         _viewModel.OutputDirectory = "relative\\folder";
 
         Assert.False(_viewModel.TryAddToQueue(_queue, startQueue: true));
-        Assert.False(await QuickAsync());
+        Assert.False(Quick());
 
         Assert.Empty(_queue.Log);
         Assert.NotEmpty(_viewModel.ErrorMessage);
@@ -323,155 +323,97 @@ public sealed class AddDownloadBunkrTests : IDisposable
     // Quick download
 
     [Fact]
-    public async Task QuickDownloadTakesTheWholeAlbumWhateverIsFilteredOrSelected()
+    public async Task QuickDownloadAddsTheAlbumItselfWhateverIsFilteredOrSelected()
     {
         _inspections.Answer(Listing(BunkrFixtures.Album, [BunkrFixtures.File(3), BunkrFixtures.File(9, "zip"), BunkrFixtures.File(1, "jpg"), BunkrFixtures.File(2)]));
         await AnalyzeAsync(AlbumLink, OrdinaryLink);
         var picker = Source.Picker!;
         picker.Items[3].IsSelected = true;
         picker.Name.Text = "take-01";
-        picker.IsDescending = true;
         Assert.Contains("3 files available  /  1 skipped", Source.Summary);
         Assert.Equal("QUICK DOWNLOAD ALBUM (3)", Source.QuickText);
 
-        Assert.True(await QuickAsync());
+        Assert.True(Quick());
 
-        Assert.Equal([Page(3), Page(1), Page(2)], _queue.Requests.Select(request => request.Url));
-        // Started one by one, so that nothing else in the queue starts with them.
-        Assert.Equal(["add+start", "add+start", "add+start"], _queue.Log);
-        Assert.Equal("3 files added and started. 1 skipped.", Source.Notice);
+        var album = Assert.Single(_queue.Downloads);
+        Assert.Equal((DownloadProvider.BunkrAlbum, AlbumLink, "Invented album"), (album.Request.Provider, album.Url, album.Title));
+        // Started by itself, so that nothing else in the queue starts with it.
+        Assert.Equal(["add+start"], _queue.Log);
         Assert.Empty(_previews.Requests);
         Assert.Single(_inspections.Calls);
+        Assert.Equal("Invented album", Source.Title);
+        Assert.Contains("Added to the downloads list", Source.Message);
 
-        // The rest of the batch does not add them again.
+        // The rest of the batch does not add it again.
         Assert.True(_viewModel.HasOtherWork);
         Assert.False(Source.CanQuickDownload);
+        Assert.False(Quick());
         Assert.True(_viewModel.TryAddToQueue(_queue, startQueue: false));
         Assert.Equal(OrdinaryLink, _queue.Requests.Last().Url);
-        Assert.Equal(4, _queue.Downloads.Count);
+        Assert.Equal(2, _queue.Downloads.Count);
     }
 
+    /// <summary>Reading a large album takes minutes, and the dialog must not stay open for that.</summary>
     [Fact]
-    public async Task QuickDownloadWhileReadingWaitsForTheSameListing()
+    public async Task QuickDownloadWhileReadingEndsTheWorkOfTheDialogAtOnce()
     {
         var analysis = StartAnalysis(AlbumLink);
         Assert.Equal(BunkrSourceState.Loading, Source.State);
 
-        var quick = QuickAsync();
-        Assert.False(await QuickAsync());
-        Assert.False(quick.IsCompleted);
-        Assert.True(Source.IsQuickPending);
-        Assert.False(_viewModel.CanQueue);
-        _inspections.Calls[0].Completion.SetResult(Album(1, 2));
+        Assert.True(Quick());
 
-        Assert.True(await quick);
-        await analysis;
-        Assert.Equal([Page(1), Page(2)], _queue.Requests.Select(request => request.Url));
-        Assert.Single(_inspections.Calls);
-        Assert.Empty(_previews.Requests);
+        Assert.Equal(AlbumLink, Assert.Single(_queue.Requests).Url);
         Assert.False(_viewModel.HasOtherWork);
+        // The queue goes on with the inspection that is running, which only then loses this caller.
+        Assert.Equal([BunkrFixtures.Album], _inspections.HandedOver);
+        Assert.True(_inspections.Calls[0].Token.IsCancellationRequested);
+
+        _inspections.Calls[0].Completion.SetResult(Album(1, 2));
+        await analysis;
+        Assert.True(Source.IsQueued);
+        Assert.Null(Source.Picker);
+        Assert.Single(_queue.Requests);
     }
 
     [Fact]
-    public async Task QuickDownloadDuringTheDelayStartsTheOneInspection()
+    public async Task QuickDownloadDuringTheDelayLeavesTheReadingToTheQueue()
     {
         _viewModel.Urls = AlbumLink;
-        var quick = QuickAsync();
-        Assert.Single(_inspections.Calls);
 
-        // The delay ends while the album is still being read.
+        Assert.True(Quick());
         await WaitUntilAsync(() => !_viewModel.IsBusy);
+
+        Assert.Empty(_inspections.Calls);
+        Assert.Empty(_inspections.HandedOver);
+        Assert.Single(_queue.Requests);
+    }
+
+    [Fact]
+    public async Task AnAlbumInTheListDoesNotHoldBackTheOtherLinks()
+    {
+        var analysis = StartAnalysis(AlbumLink, OrdinaryLink);
+        Assert.False(_viewModel.CanQueue);
+
+        Assert.True(Quick());
         _inspections.Calls[0].Completion.SetResult(Album(1));
+        await analysis;
 
-        Assert.True(await quick);
-        Assert.Single(_inspections.Calls);
-        Assert.Single(_queue.Requests);
-    }
-
-    [Theory]
-    [InlineData("cancel")]
-    [InlineData("remove")]
-    [InlineData("replace")]
-    [InlineData("proxy")]
-    [InlineData("proxy argument")]
-    [InlineData("other settings")]
-    [InlineData("close")]
-    public async Task ADeferredQuickDownloadIsDroppedWithItsInspection(string reason)
-    {
-        _ = StartAnalysis(AlbumLink);
-        var album = Source;
-        var quick = QuickAsync();
-
-        switch (reason)
-        {
-            case "cancel": album.CancelCommand.Execute(null); break;
-            case "remove": _viewModel.RemoveSourceCommand.Execute(album); break;
-            case "replace": _viewModel.Urls = OtherAlbumLink; break;
-            case "proxy": _settings.Current.Proxy = "http://127.0.0.1:1"; break;
-            case "proxy argument": _settings.Current.AdditionalArguments = "--proxy http://127.0.0.1:1"; break;
-            case "other settings": _settings.Replace(new AppSettings { Proxy = "http://127.0.0.1:1" }); break;
-            case "close": _viewModel.Dispose(); break;
-        }
-
-        Assert.True(_inspections.Calls[0].Token.IsCancellationRequested);
-        // The answer was already on its way.
-        _inspections.Calls[0].Completion.SetResult(Album(1, 2));
-        Assert.False(await quick);
-        Assert.Empty(_queue.Log);
-        Assert.Null(album.Picker);
-        Assert.False(album.IsQuickPending);
+        Assert.True(_viewModel.HasOtherWork);
+        Assert.True(_viewModel.CanQueue);
     }
 
     [Fact]
-    public async Task AnOldQuickDownloadDoesNotJoinANewOne()
+    public async Task AQueueThatIsClosingLeavesTheAlbumInTheDialog()
     {
-        _ = StartAnalysis(AlbumLink);
-        var first = QuickAsync();
-        Source.CancelCommand.Execute(null);
-        var retry = Source.RetryCommand.ExecuteAsync(null);
-        var second = QuickAsync();
+        _inspections.Answer(Album(1));
+        await AnalyzeAsync(AlbumLink);
+        _queue.FailAfter = 0;
 
-        _inspections.Calls[0].Completion.SetResult(Album(1, 2, 3));
-        Assert.False(await first);
-        Assert.Equal(BunkrSourceState.Loading, Source.State);
-        _inspections.Calls[1].Completion.SetResult(Album(1));
+        Assert.False(Quick());
 
-        Assert.True(await second);
-        await retry;
-        Assert.Single(_queue.Requests);
-    }
-
-    /// <summary>The user cancelled it and has not asked again, so the newer listing must not be queued for it.</summary>
-    [Fact]
-    public async Task ACancelledQuickDownloadStaysCancelledWhenTheAlbumIsReadAgain()
-    {
-        _ = StartAnalysis(AlbumLink);
-        var quick = QuickAsync();
-        Source.CancelCommand.Execute(null);
-        var retry = Source.RetryCommand.ExecuteAsync(null);
-        _inspections.Calls[1].Completion.SetResult(Album(1, 2));
-        await retry;
+        Assert.Equal("Synthetic closing queue", _viewModel.ErrorMessage);
         Assert.True(Source.IsReady);
-
-        _inspections.Calls[0].Completion.SetResult(Album(1, 2));
-
-        Assert.False(await quick);
-        Assert.Empty(_queue.Log);
-        Assert.False(Source.IsQueued);
-    }
-
-    [Fact]
-    public async Task TwoAlbumsWithTheSameFileAddItOnce()
-    {
-        _inspections.Answer(Album(1, 2));
-        _inspections.Answer(Listing(BunkrFixtures.Source(OtherAlbumLink), [BunkrFixtures.File(2), BunkrFixtures.File(3)]));
-        await AnalyzeAsync(AlbumLink, OtherAlbumLink);
-
-        Assert.True(await _viewModel.QuickDownloadAsync(At(0), _queue));
-        Assert.True(await _viewModel.QuickDownloadAsync(At(1), _queue));
-
-        Assert.Equal([1, 2, 3], _queue.Requests.Select(request => (int)request.BunkrFile!.SizeBytes! / 1024));
-        Assert.False(_viewModel.HasOtherWork);
+        Assert.True(Source.CanQuickDownload);
     }
 
     // Files without a UUID
@@ -496,30 +438,19 @@ public sealed class AddDownloadBunkrTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, false, true)]
-    [InlineData(false, true, true)]
-    [InlineData(true, false, true)]
-    [InlineData(false, false, false)]
-    [InlineData(false, true, false)]
-    [InlineData(true, false, false)]
-    public async Task TheSameFileIsAddedOnceWhicheverListingHasItsUuid(bool firstHasUuid, bool secondHasUuid, bool quick)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task TheSameFileIsAddedOnceWhicheverListingHasItsUuid(bool firstHasUuid, bool secondHasUuid)
     {
         _inspections.Answer(Listing(BunkrFixtures.Album, [Entry(firstHasUuid, 1), Entry(firstHasUuid, 2)]));
         // Another host of the same site.
         _inspections.Answer(Listing(BunkrFixtures.Source("https://bunkr.cr/a/OtherAlbum"), [Entry(secondHasUuid, 2), Entry(secondHasUuid, 3)]));
         await AnalyzeAsync(AlbumLink, "https://bunkr.cr/a/OtherAlbum");
 
-        if (quick)
-        {
-            Assert.True(await _viewModel.QuickDownloadAsync(At(0), _queue));
-            Assert.True(await _viewModel.QuickDownloadAsync(At(1), _queue));
-        }
-        else
-        {
-            foreach (var source in _viewModel.BunkrSources) source.Picker!.SelectMatchingCommand.Execute(null);
-            Assert.Contains("1 duplicate left out", _viewModel.QueueSummary);
-            Assert.True(_viewModel.TryAddToQueue(_queue, startQueue: true));
-        }
+        foreach (var source in _viewModel.BunkrSources) source.Picker!.SelectMatchingCommand.Execute(null);
+        Assert.Contains("1 duplicate left out", _viewModel.QueueSummary);
+        Assert.True(_viewModel.TryAddToQueue(_queue, startQueue: true));
 
         Assert.Equal([1, 2, 3], _queue.Requests.Select(request => (int)request.BunkrFile!.SizeBytes! / 1024));
     }
@@ -651,7 +582,7 @@ public sealed class AddDownloadBunkrTests : IDisposable
     }
 
     [Fact]
-    public async Task QuickDownloadLeavesOutWhatCannotBeIdentified()
+    public async Task WhatCannotBeIdentifiedCannotBeSelected()
     {
         _inspections.Answer(Listing(BunkrFixtures.Album,
             [
@@ -663,9 +594,9 @@ public sealed class AddDownloadBunkrTests : IDisposable
         Assert.Contains("3 files cannot be selected", Source.Message);
         Assert.Contains("file ID", Source.Message);
         Assert.All(Source.Picker!.Items.Where(item => !item.CanSelect), item => Assert.Contains("file ID", item.Problem));
-        Assert.True(await QuickAsync());
+        Source.Picker!.SelectMatchingCommand.Execute(null);
+        Assert.True(_viewModel.TryAddToQueue(_queue, startQueue: true));
         Assert.Equal([Page(1), Page(4)], _queue.Requests.Select(request => request.Url));
-        Assert.Contains("3 skipped", Source.Notice);
     }
 
     [Fact]
@@ -739,39 +670,43 @@ public sealed class AddDownloadBunkrTests : IDisposable
 
         Assert.True(Source.IsPartial);
         Assert.Contains("At least 3 of them", Source.Message);
-        Assert.False(Source.CanQuickDownload);
         // It does not get in the way of the other links until something in it is selected.
         Assert.True(_viewModel.CanQueue);
         Source.Picker!.Items[0].IsSelected = true;
         Assert.False(_viewModel.CanQueue);
         Assert.Contains("accept the files that are listed", _viewModel.QueueSummary);
-        Assert.False(await QuickAsync());
-        Assert.Empty(_queue.Log);
 
         Source.AcceptPartialCommand.Execute(null);
         Assert.True(_viewModel.CanQueue);
-        Assert.Equal("QUICK DOWNLOAD LISTED FILES (2)", Source.QuickText);
-        Assert.True(await QuickAsync());
+        Assert.True(_viewModel.TryAddToQueue(_queue, startQueue: false));
         Assert.Equal(2, _queue.Downloads.Count);
     }
 
+    /// <summary>The list says what is missing, and offers the retry there.</summary>
     [Fact]
-    public async Task AQuickDownloadThatTurnsOutPartialStopsAndConsentEndsWithTheListing()
+    public async Task QuickDownloadOfAPartialAlbumNeedsNoConsent()
     {
-        var partial = Listing(BunkrFixtures.Album, [BunkrFixtures.File(1)], count: 2);
-        var analysis = StartAnalysis(AlbumLink);
-        var quick = QuickAsync();
-        _inspections.Calls[0].Completion.SetResult(partial);
+        _inspections.Answer(Listing(BunkrFixtures.Album, [BunkrFixtures.File(1)], count: 2));
+        await AnalyzeAsync(AlbumLink);
+        Assert.True(Source.NeedsConsent);
+        Assert.Equal("QUICK DOWNLOAD LISTED FILES (1)", Source.QuickText);
 
-        Assert.False(await quick);
-        await analysis;
-        Assert.Contains("Nothing was added yet", Source.Notice);
-        Assert.Empty(_queue.Log);
+        Assert.True(Quick());
 
+        Assert.Equal(DownloadProvider.BunkrAlbum, Assert.Single(_queue.Requests).Provider);
+        Assert.False(Source.NeedsConsent);
+    }
+
+    [Fact]
+    public async Task ConsentEndsWithTheListing()
+    {
+        _inspections.Answer(Listing(BunkrFixtures.Album, [BunkrFixtures.File(1)], count: 2));
+        await AnalyzeAsync(AlbumLink);
         Source.AcceptPartialCommand.Execute(null);
         Assert.False(Source.NeedsConsent);
-        _inspections.Answer(partial);
+
         await Source.RetryCommand.ExecuteAsync(null);
+
         Assert.True(Source.NeedsConsent);
     }
 
@@ -970,34 +905,36 @@ public sealed class AddDownloadBunkrTests : IDisposable
     }
 
     /// <summary>Settings can be replaced on another thread, so the dialog may be used before it hears of it.</summary>
-    [Theory]
-    [InlineData("quick")]
-    [InlineData("deferred quick")]
-    [InlineData("batch")]
-    public async Task AListingOfTheOldProxyIsNotQueuedBeforeTheChangeIsAnnounced(string action)
+    [Fact]
+    public async Task AListingOfTheOldProxyIsNotQueuedBeforeTheChangeIsAnnounced()
     {
-        if (action != "deferred quick") _inspections.Answer(Album(1));
-        var analysis = StartAnalysis(AlbumLink);
-        if (action == "batch") Source.Picker!.SelectMatchingCommand.Execute(null);
-        var quick = action == "deferred quick" ? QuickAsync() : null;
+        _inspections.Answer(Album(1));
+        await StartAnalysis(AlbumLink);
+        Source.Picker!.SelectMatchingCommand.Execute(null);
         _inspections.Forget(BunkrFixtures.Album);
         _settings.Replace(new AppSettings { Proxy = "http://127.0.0.1:1" }, announce: false);
 
-        if (action == "batch") Assert.False(_viewModel.TryAddToQueue(_queue, startQueue: true));
-        else if (action == "quick") quick = QuickAsync();
-        else _inspections.Calls[0].Completion.SetResult(Album(1));
-        if (action == "deferred quick") Assert.False(await quick!);
+        Assert.False(_viewModel.TryAddToQueue(_queue, startQueue: true));
 
         Assert.Empty(_queue.Log);
         Assert.Null(Source.Picker);
-
         await WaitUntilAsync(() => _inspections.Calls.Count == 2);
-        _inspections.Calls[1].Completion.SetResult(Album(2));
+    }
+
+    /// <summary>The queue reads the album again anyway, with the proxy of that moment.</summary>
+    [Fact]
+    public async Task QuickDownloadDoesNotHandOverAnInspectionWithTheOldProxy()
+    {
+        var analysis = StartAnalysis(AlbumLink);
+        _settings.Replace(new AppSettings { Proxy = "http://127.0.0.1:1" }, announce: false);
+
+        Assert.True(Quick());
+
+        Assert.True(_inspections.Calls[0].Token.IsCancellationRequested);
+        Assert.Empty(_inspections.HandedOver);
+        Assert.Single(_queue.Requests);
+        _inspections.Calls[0].Completion.SetResult(Album(1));
         await analysis;
-        await WaitUntilAsync(() => Source.IsReady || Source.IsQueued);
-        // A quick download asked for after the change is for the new listing.
-        if (action == "quick") Assert.True(await quick!);
-        Assert.Equal(action == "quick" ? [Page(2)] : Array.Empty<string>(), _queue.Requests.Select(request => request.Url));
     }
 
     [Fact]
@@ -1097,7 +1034,7 @@ public sealed class AddDownloadBunkrTests : IDisposable
 
     private BunkrSourceViewModel At(int index) => _viewModel.BunkrSources[index];
 
-    private Task<bool> QuickAsync() => _viewModel.QuickDownloadAsync(_viewModel.BunkrSources[0], _queue);
+    private bool Quick() => _viewModel.QuickDownload(_viewModel.BunkrSources[0], _queue);
 
     private Task AnalyzeAsync(params string[] links) => StartAnalysis(links);
 

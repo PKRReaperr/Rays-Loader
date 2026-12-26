@@ -1397,7 +1397,7 @@ public sealed class BunkrDownloadExecutorTests : IDisposable
         new(_site, _galleryDl, _settings, new BunkrInspectionLimits { MaximumAttempts = 1 }, _gate);
 
     private DownloadQueueService CreateQueue(IDownloadExecutor ytDlp, IUiDispatcher ui) =>
-        new(new DownloadExecutorRouter(ytDlp, CreateExecutor()), _settings, ui);
+        new(new DownloadExecutorRouter(ytDlp, CreateExecutor(), ytDlp), _settings, ui);
 
     /// <summary>Runs a download that has to fail with a fixed text, save nothing, and never look like a success.</summary>
     private async Task<BunkrDownloadException> FailAsync(DownloadTask task, BunkrDownloadLimits? limits = null)

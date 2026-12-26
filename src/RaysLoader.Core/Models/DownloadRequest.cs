@@ -1,3 +1,5 @@
+using RaysLoader.Services;
+
 namespace RaysLoader.Models;
 
 public enum DownloadMode
@@ -25,7 +27,10 @@ public sealed record TrimRange(
 public enum DownloadProvider
 {
     YtDlp,
+    /// <summary>One original file.</summary>
     Bunkr,
+    /// <summary>The page of an album. The queue reads its list and puts the files in its place.</summary>
+    BunkrAlbum,
 }
 
 /// <summary>
@@ -54,8 +59,38 @@ public sealed record BunkrOriginalFile
     /// <summary>Null when the listing gave no size.</summary>
     public long? SizeBytes { get; init; }
 
+    /// <summary>The file of a listing, or null when it cannot be downloaded or told apart from others.</summary>
+    internal static BunkrOriginalFile? TryCreate(BunkrMediaItem item) =>
+        // The download refuses a name that does not fit the kind of file, so it is not offered either.
+        item is { IsEligible: true, Page: { } page } && BunkrFileIdentity.Of(item).IsUsable && BunkrFileName.Create(item.DisplayName, item.Kind) is { } name
+            ? new()
+            {
+                Page = page,
+                Uuid = item.Uuid,
+                ProviderId = item.ProviderId,
+                Name = name,
+                Kind = item.Kind,
+                SizeBytes = item.SizeBytes,
+            }
+            : null;
+
     /// <summary>Leaves out the name and link, which are private.</summary>
     public override string ToString() => $"Bunkr original ({Kind})";
+}
+
+/// <summary>What the queue adds in the place of an album.</summary>
+/// <param name="Problem">Why the files are not everything in the album. Empty when nothing is known to be missing.</param>
+/// <param name="Skipped">How many files were left out on purpose, because only videos and images are downloaded. They are not a problem.</param>
+internal sealed record BunkrAlbumFiles(IReadOnlyList<DownloadRequest> Files, string Problem, int Skipped = 0)
+{
+    /// <summary>What the album says when it was added without a problem but left out files on purpose.</summary>
+    /// <param name="added">How many files the queue added, which leaves out those already in it.</param>
+    internal string SkippedText(int added) => Skipped switch
+    {
+        <= 0 => string.Empty,
+        1 => $"{added} {(added == 1 ? "file" : "files")} added. 1 file was skipped, because it is not a video or image.",
+        _ => $"{added} {(added == 1 ? "file" : "files")} added. {Skipped} files were skipped, because they are not videos or images.",
+    };
 }
 
 public sealed record DownloadRequest
@@ -84,6 +119,22 @@ public sealed record DownloadRequest
     public string AdditionalArguments { get; init; } = string.Empty;
     public string FilenameTemplate { get; init; } = "%(title).200B [%(id)s].%(ext)s";
     public TrimRange Trim { get; init; } = new();
+
+    /// <summary>Nothing but the output folder applies to a Bunkr file.</summary>
+    internal static DownloadRequest ForBunkrFile(BunkrOriginalFile file, string outputDirectory) => new()
+    {
+        Url = file.Page.AbsoluteUri,
+        OutputDirectory = outputDirectory,
+        Provider = DownloadProvider.Bunkr,
+        BunkrFile = file,
+    };
+
+    internal static DownloadRequest ForBunkrAlbum(Uri page, string outputDirectory) => new()
+    {
+        Url = page.AbsoluteUri,
+        OutputDirectory = outputDirectory,
+        Provider = DownloadProvider.BunkrAlbum,
+    };
 }
 
 public sealed record MediaFormat(

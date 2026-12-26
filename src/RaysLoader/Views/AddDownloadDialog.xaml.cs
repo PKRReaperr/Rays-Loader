@@ -14,8 +14,16 @@ public sealed partial class AddDownloadDialog : ContentDialog
     private const double PreferredContentWidth = 840;
     private const double MinimumContentWidth = 520;
     private const double PreferredScrollHeight = 620;
-    private const double MinimumScrollHeight = 220;
+    private const double MinimumScrollHeight = 160;
     private const double PreferredPickerHeight = 420;
+    // The window draws its content under the title bar, and a dialog is centred in the whole window.
+    // The tall caption buttons are 48 pixels high, so the dialog keeps that band free at the top and,
+    // because it is centred, at the bottom too.
+    private const double CaptionClearance = 48;
+    // The title, the dialog padding, the button row and the queue summary around what scrolls.
+    private const double DialogChrome = 236;
+    // An error above what scrolls, with the spacing of the layout.
+    private const double ErrorReserve = 76;
     private const double OptionWidth = 200;
     private const int VisibleFormatOptions = 3;
     // Below this, four toggles in one row would cut off their labels.
@@ -62,11 +70,17 @@ public sealed partial class AddDownloadDialog : ContentDialog
         var viewport = XamlRoot.Size;
         // Leaves room for the dialog's own padding and a margin to the window edge.
         ContentPanel.Width = Math.Clamp(viewport.Width - 140, MinimumContentWidth, PreferredContentWidth);
-        OptionsScrollViewer.MaxHeight = Math.Clamp(viewport.Height - 180, MinimumScrollHeight, PreferredScrollHeight);
         Layout.Width = ContentPanel.Width;
-        PickerHost.MaxHeight = OptionsScrollViewer.MaxHeight;
+        // What is left between the caption bands for the scrolling part, so the buttons stay on screen.
+        var available = viewport.Height - 2 * CaptionClearance - DialogChrome;
+        var error = string.IsNullOrEmpty(ViewModel.ErrorMessage) ? 0 : ErrorReserve;
+        var scrollHeight = Math.Clamp(available - error, MinimumScrollHeight, PreferredScrollHeight);
+        OptionsScrollViewer.MaxHeight = scrollHeight;
+        // While choosing files, the album header replaces the dialog title.
+        var pickerHeight = Math.Min(PreferredScrollHeight, scrollHeight + 40);
+        PickerHost.MaxHeight = pickerHeight;
         // Keeps the dialog from changing its height with every filter. It always fits, also with an error above it.
-        PickerHost.MinHeight = Math.Clamp(viewport.Height - 340, MinimumScrollHeight, PreferredPickerHeight);
+        PickerHost.MinHeight = Math.Min(pickerHeight, Math.Clamp(available - ErrorReserve, MinimumScrollHeight, PreferredPickerHeight));
         FitOptions(ContentPanel.Width);
     }
 
@@ -100,6 +114,13 @@ public sealed partial class AddDownloadDialog : ContentDialog
             FrameworkElementAutomationPeer.FromElement(QueueSummaryText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         }
 
+        // An error takes height above what scrolls, which then gives it back.
+        if (e.PropertyName is nameof(AddDownloadViewModel.ErrorMessage))
+        {
+            UpdateResponsiveSize();
+            return;
+        }
+
         if (e.PropertyName is not nameof(AddDownloadViewModel.OpenAlbum)) return;
         PickerHost.Content = ViewModel.OpenAlbum is { Picker: { } files } album ? new BunkrPicker(album, files, ViewModel.CloseAlbumCommand) : null;
         if (PickerHost.Content is null) UrlBox.Focus(FocusState.Programmatic);
@@ -126,11 +147,12 @@ public sealed partial class AddDownloadDialog : ContentDialog
         if (_shownSources.Remove(args.Element, out var source)) source.Hide();
     }
 
-    private async void QuickDownload_Click(object sender, RoutedEventArgs e)
+    private void QuickDownload_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is not BunkrSourceViewModel album) return;
-        if (!await ViewModel.QuickDownloadAsync(album, _queue)) return;
+        if (!ViewModel.QuickDownload(album, _queue)) return;
         _ = SaveOutputPreferenceAsync();
+        // The downloads list reads the album. Other links that are not added yet would be lost.
         if (!ViewModel.HasOtherWork) Hide();
     }
 

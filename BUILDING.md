@@ -31,6 +31,8 @@ dotnet test tests\RaysLoader.Tests\RaysLoader.Tests.csproj -c Release -p:Platfor
 
 DEV builds use `%LOCALAPPDATA%\RaysLoaderDev` for settings, managed tools, updater files, and crash logs. They do not import live or legacy settings. The existing **Ray's Loader DEV** shortcut continues to target `artifacts\dev\win-x64\RaysLoader.exe`. Close DEV before republishing it.
 
+`.\scripts\publish-dev.ps1 -Test` publishes **Ray's Loader TEST** to `artifacts\test\win-x64`. It is a DEV build with its own app data in `%LOCALAPPDATA%\RaysLoaderTest`, so it can run beside a DEV app that is in use. It is never installed or updated. Both apps cannot coordinate their requests to Bunkr, so do not use Bunkr links in both at the same time.
+
 The DEV settings preview saves changes automatically, previews appearance immediately, and groups settings into categories. **Check and update yt-dlp** checks the selected channel and installs only when needed; **Refresh tool details** reads installed versions. Custom yt-dlp paths remain externally managed. DEV never installs public Ray's Loader updates. A local DEV build is updated with the DEV publish script; a copy installed with the DEV installer updates itself (see **Build DEV installer**).
 
 `-ToolsDirectory` is optional and copies existing tools into the DEV output without changing the source. The public release settings page remains available only in `PublicRelease=true` builds. DEV UI work does not require an installer or a public release publish.

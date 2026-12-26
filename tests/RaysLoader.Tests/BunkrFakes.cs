@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using RaysLoader.Models;
 using RaysLoader.Services;
@@ -9,7 +10,9 @@ internal sealed class FakeBunkrInspections : IBunkrInspectionService
 {
     private readonly Dictionary<BunkrSource, BunkrInspectionResult> _answers = [];
 
-    public List<Call> Calls { get; } = [];
+    // Two albums can reach the fake concurrently while the test polls their calls.
+    private readonly ConcurrentQueue<Call> _calls = new();
+    public IReadOnlyList<Call> Calls => _calls.ToArray();
 
     public void Answer(BunkrInspectionResult result) => _answers[result.Source] = result;
     public void Forget(BunkrSource source) => _answers.Remove(source);
@@ -17,10 +20,13 @@ internal sealed class FakeBunkrInspections : IBunkrInspectionService
     public Task<BunkrInspectionResult> InspectAsync(BunkrSource source, bool refresh = false, CancellationToken cancellationToken = default)
     {
         var call = new Call(source, refresh, cancellationToken);
-        Calls.Add(call);
+        _calls.Enqueue(call);
         if (_answers.TryGetValue(source, out var answer)) call.Completion.SetResult(answer);
         return call.Completion.Task;
     }
+
+    public List<BunkrSource> HandedOver { get; } = [];
+    public void HandOver(BunkrSource source) => HandedOver.Add(source);
 
     /// <summary>It does not end by itself when it is cancelled, like an answer that is already on its way.</summary>
     internal sealed record Call(BunkrSource Source, bool Refresh, CancellationToken Token)

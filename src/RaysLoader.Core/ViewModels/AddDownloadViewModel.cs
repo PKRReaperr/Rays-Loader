@@ -60,7 +60,7 @@ public sealed partial class AddDownloadViewModel(
     // The valid lines of the text box, in their order. Only these decide what is queued.
     private IReadOnlyList<PastedLink> links = [];
     private BunkrTotals totals = BunkrTotals.None;
-    // Files that this dialog has added already, by quick download or before adding a batch failed.
+    // Files that this dialog has added already, before adding a batch failed.
     private readonly BunkrFileSet queuedFiles = new();
     // What each source stands for. See PastedLink.Key.
     private readonly Dictionary<BunkrSourceViewModel, object> bunkrKeys = [];
@@ -463,39 +463,25 @@ public sealed partial class AddDownloadViewModel(
     });
 
     /// <summary>
-    /// Adds every file of one album that can be downloaded, in album order, and starts them. It waits
-    /// for a listing that is still being read. Selections, filters and the other links do not matter,
-    /// and downloads that wait in the queue already are not started. Returns whether it added anything.
+    /// Adds a whole album to the downloads list, which reads its file list and starts every file that
+    /// can be downloaded. It does not wait for the listing, so the dialog can close at once. Selections,
+    /// filters and the other links do not matter, and downloads that wait in the queue already are not
+    /// started. Returns whether it added the album.
     /// </summary>
-    public async Task<bool> QuickDownloadAsync(BunkrSourceViewModel album, IDownloadQueueService queue)
+    public bool QuickDownload(BunkrSourceViewModel album, IDownloadQueueService queue)
     {
         if (disposed || !BunkrSources.Contains(album)) return false;
+        // Ends what is read through an old proxy, because the list would not go on with that.
         ApplySettingsProxy();
-        if (await album.WaitForQuickDownloadAsync() is not { } files) return false;
-        // The dialog may have closed, or the link or its listing may be gone, since this was asked for.
-        ApplySettingsProxy();
-        if (disposed || !BunkrSources.Contains(album) || !ReferenceEquals(album.Picker?.EligibleItems, files)) return false;
-
-        var added = 0;
-        var isAdded = TryQueue(() =>
+        if (!album.CanQuickDownload) return false;
+        return TryQueue(() =>
         {
-            var requests = BuildRequests(files, new BunkrFileSet(queuedFiles)).ToArray();
-            // Not with StartQueued, which would also start what the user has queued for later.
-            foreach (var request in requests) Enqueue(queue, request, startImmediately: true, withPreview: false);
-            added = requests.Length;
+            var request = DownloadRequest.ForBunkrAlbum(album.Source!.Page, AppPaths.ResolveOutputDirectory(OutputDirectory));
+            album.HandOver();
+            queue.Enqueue(request, album.Title);
+            album.MarkQueued();
+            if (ReferenceEquals(OpenAlbum, album)) OpenAlbum = null;
         });
-        if (!isAdded) return false;
-        if (added == 0)
-        {
-            album.Notice = "Every file of this album was added already.";
-            return false;
-        }
-
-        if (ReferenceEquals(OpenAlbum, album)) OpenAlbum = null;
-        var skipped = album.Picker?.SkippedCount ?? 0;
-        album.Notice = $"{BunkrPickerViewModel.Count(added, "file")} added and started." + (skipped > 0 ? $" {skipped} skipped." : string.Empty);
-        album.IsQueued = true;
-        return true;
     }
 
     /// <summary>Whether the dialog still has something to do after a quick download.</summary>
@@ -592,25 +578,16 @@ public sealed partial class AddDownloadViewModel(
         Trim = new TrimRange(TrimEnabled, TrimStartSeconds, TrimEndSeconds, ExactBoundaries, SelectedClipMethod.Method),
     };
 
-    /// <summary>One request per file that is not in <paramref name="known"/> yet. Nothing but the output folder applies to a Bunkr file.</summary>
+    /// <summary>One request per file that is not in <paramref name="known"/> yet.</summary>
     private IEnumerable<DownloadRequest> BuildRequests(IEnumerable<BunkrItemViewModel> files, BunkrFileSet known)
     {
         var directory = AppPaths.ResolveOutputDirectory(OutputDirectory);
-        foreach (var original in files.Where(file => known.Add(file.Identity)).Select(file => file.CreateOriginal()))
-        {
-            yield return new DownloadRequest
-            {
-                Url = original.Page.AbsoluteUri,
-                OutputDirectory = directory,
-                Provider = DownloadProvider.Bunkr,
-                BunkrFile = original,
-            };
-        }
+        return files.Where(file => known.Add(file.Identity)).Select(file => DownloadRequest.ForBunkrFile(file.Original!, directory));
     }
 
-    private void Enqueue(IDownloadQueueService queue, DownloadRequest request, bool startImmediately, bool withPreview = true)
+    private void Enqueue(IDownloadQueueService queue, DownloadRequest request, bool startImmediately)
     {
-        var preview = withPreview ? FindPreview(request) : null;
+        var preview = FindPreview(request);
         var task = queue.Enqueue(request, preview?.Title ?? request.BunkrFile?.Name, startImmediately);
         if (request.BunkrFile is { } original) queuedFiles.Add(BunkrFileIdentity.Of(original));
         if (preview is null) return;
@@ -756,7 +733,7 @@ public sealed partial class AddDownloadViewModel(
         if (!string.IsNullOrWhiteSpace(Urls) && (hasStaleListings || CurrentProxy != analyzedProxy)) ScheduleAutomaticAnalysis();
     }
 
-    /// <summary>What was read through another proxy does not count any more. This also ends previews and quick downloads that wait.</summary>
+    /// <summary>What was read through another proxy does not count any more. This also ends previews.</summary>
     private bool DropStaleListings()
     {
         var proxy = SettingsProxy;

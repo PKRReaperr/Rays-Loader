@@ -63,7 +63,7 @@
                         CornerRadius="{StaticResource RlSmallCornerRadius}"
                         Visibility="Collapsed">
                         <!-- Filled, so that a DEV window is never mistaken for the public app. -->
-                        <TextBlock Style="{StaticResource RlMetadataTextStyle}" FontWeight="SemiBold" Foreground="{ThemeResource RlSurfaceBrush}" Text="DEV PREVIEW" />
+                        <TextBlock x:Name="DevelopmentBadgeText" Style="{StaticResource RlMetadataTextStyle}" FontWeight="SemiBold" Foreground="{ThemeResource RlSurfaceBrush}" />
                     </Border>
                 </Grid>
             </Grid>

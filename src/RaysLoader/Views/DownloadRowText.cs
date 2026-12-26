@@ -20,8 +20,12 @@ public static class DownloadRowText
     public static string Percent(DownloadState state, bool indeterminate, double percent) =>
         state is DownloadState.Downloading or DownloadState.Processing && !indeterminate ? $"{Math.Floor(percent):0}%" : string.Empty;
 
-    /// <summary>A queued or running download explains itself. A finished one needs no more than its status.</summary>
-    public static Visibility ShowsDetail(DownloadState state) => VisibleWhen(state is DownloadState.Queued || IsRunning(state));
+    /// <summary>
+    /// A queued or running download explains itself. A finished one needs no more than its status,
+    /// unless it has more to say, such as an album that skipped files that are not videos or images.
+    /// </summary>
+    public static Visibility ShowsDetail(DownloadState state, string statusText) => VisibleWhen(state is DownloadState.Queued || IsRunning(state) ||
+        (state is DownloadState.Completed && !string.IsNullOrWhiteSpace(statusText) && !statusText.Trim().Equals(state.ToString(), StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>How fast the download is, how long is left, and what it is doing.</summary>
     public static string Detail(DownloadState state, string operation, string statusText, string speed, string eta)
@@ -51,6 +55,7 @@ public static class DownloadRowText
     /// <summary>The icon behind a thumbnail that is missing or still loading.</summary>
     public static string MediaGlyph(DownloadRequest request) => request switch
     {
+        { Provider: DownloadProvider.BunkrAlbum } => "\uE8B7",
         { BunkrFile.Kind: BunkrMediaKind.Image } => "\uE8B9",
         { BunkrFile.Kind: not BunkrMediaKind.Video } => "\uE7C3",
         { BunkrFile: null, Mode: DownloadMode.AudioOnly } => "\uE8D6",

@@ -8,7 +8,7 @@ namespace RaysLoader.ViewModels;
 public sealed partial class BunkrItemViewModel : ObservableObject
 {
     private readonly BunkrPickerViewModel _picker;
-    private readonly string? _safeName;
+    private readonly BunkrOriginalFile? _original;
     private CancellationTokenSource? _loading;
     private bool _hasNoPreview;
 
@@ -20,14 +20,13 @@ public sealed partial class BunkrItemViewModel : ObservableObject
         Item = item;
         Identity = BunkrFileIdentity.Of(item);
         _picker = picker;
-        // The download refuses a name that does not fit the kind of file, so it is not offered here either.
-        _safeName = item is { IsEligible: true, Page: not null } && Identity.IsUsable ? BunkrFileName.Create(item.DisplayName, item.Kind) : null;
+        _original = BunkrOriginalFile.TryCreate(item);
     }
 
     public BunkrMediaItem Item { get; }
     internal BunkrFileIdentity Identity { get; }
-    public bool CanSelect => _safeName is not null;
-    public string Title => _safeName ?? Item.DisplayName;
+    public bool CanSelect => _original is not null;
+    public string Title => _original?.Name ?? Item.DisplayName;
 
     public string KindLabel => Item.Kind switch
     {
@@ -103,15 +102,8 @@ public sealed partial class BunkrItemViewModel : ObservableObject
         loading?.Cancel();
     }
 
-    internal BunkrOriginalFile CreateOriginal() => new()
-    {
-        Page = Item.Page!,
-        Uuid = Item.Uuid,
-        ProviderId = Item.ProviderId,
-        Name = _safeName!,
-        Kind = Item.Kind,
-        SizeBytes = Item.SizeBytes,
-    };
+    /// <summary>What to download. Null when the file cannot be selected.</summary>
+    internal BunkrOriginalFile? Original => _original;
 
     internal void NotifySelectionChanged()
     {

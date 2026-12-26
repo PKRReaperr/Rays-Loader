@@ -51,6 +51,13 @@ public interface IGalleryDlMaintenanceService
     /// <summary>Reads the version that is in use, without asking for a newer one.</summary>
     Task<GalleryDlSnapshot> CheckStatusAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Tells that this gallery-dl was just run for a Bunkr link. When <see cref="LastSnapshot"/> does not
+    /// describe an installed copy yet, the version in use is read in the background, so that the settings show what is
+    /// installed without a check by hand. Nothing is downloaded, installed or updated. Returns at once.
+    /// </summary>
+    void ObserveUse(string tool) { }
+
     /// <summary>Installs the latest stable release unless the managed copy is at least as new.</summary>
     /// <exception cref="GalleryDlException">It did not work. What was installed before still is.</exception>
     Task<GalleryDlMaintenanceResult> CheckAndUpdateAsync(CancellationToken cancellationToken = default);
@@ -116,6 +123,8 @@ public sealed partial class GalleryDlMaintenanceService : IGalleryDlMaintenanceS
     // Updates, repairs and status checks that have not ended yet.
     private int _active;
     private TaskCompletionSource? _atRest;
+    // Set while a read that ObserveUse started has not ended.
+    private int _observing;
 
     public GalleryDlMaintenanceService(IProcessRunnerService processRunner, IToolLocatorService toolLocator, ISettingsService settingsService, BunkrRequestGate gate)
         : this(processRunner, toolLocator, settingsService, gate, new GalleryDlReleaseSource(), TimeSpan.FromSeconds(60), TimeSpan.FromMinutes(15)) { }
@@ -207,6 +216,35 @@ public sealed partial class GalleryDlMaintenanceService : IGalleryDlMaintenanceS
             _files.Release();
         }
     }, cancellationToken);
+
+    public void ObserveUse(string tool)
+    {
+        // Only when nothing is known yet: an update or a check already describes what it found.
+        if (string.IsNullOrEmpty(tool) || LastSnapshot is { IsInstalled: true }) return;
+        // One read at a time is enough; the next use asks again if it did not describe this tool.
+        if (Interlocked.Exchange(ref _observing, 1) == 1) return;
+        _ = ReadAfterUseAsync();
+    }
+
+    /// <summary>For tests. The latest read that <see cref="ObserveUse"/> started.</summary>
+    internal Task ObservedRead { get; private set; } = Task.CompletedTask;
+
+    private Task ReadAfterUseAsync() => ObservedRead = Task.Run(async () =>
+    {
+        try
+        {
+            await CheckStatusAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is GalleryDlException or OperationCanceledException or IOException or UnauthorizedAccessException)
+        {
+            // A pause or the app closing. The settings can still be checked by hand.
+            System.Diagnostics.Debug.WriteLine(exception.GetType().Name);
+        }
+        finally
+        {
+            Volatile.Write(ref _observing, 0);
+        }
+    });
 
     public async Task<GalleryDlMaintenanceResult?> UpdateAtStartupAsync(CancellationToken cancellationToken = default) =>
         _settingsService.Current.AutomaticallyUpdateGalleryDl ? await CheckAndUpdateAsync(cancellationToken).ConfigureAwait(false) : null;
