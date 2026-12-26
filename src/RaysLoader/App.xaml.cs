@@ -79,14 +79,10 @@ public partial class App : Application
                 provider.GetRequiredService<UpdateInstallCoordinator>(),
                 provider.GetRequiredService<IUiDispatcher>(), developmentMode: AppIdentity.IsDevelopment,
                 applicationUpdates: AppIdentity.ApplicationUpdatesEnabled));
-            if (AppIdentity.IsDevelopment)
-                services.AddSingleton(new SettingsAutoSaveService(settings));
+            services.AddSingleton(new SettingsAutoSaveService(settings));
             services.AddScoped<SupportedSitesViewModel>();
             services.AddTransient<DownloadsPage>();
             services.AddTransient<SettingsPage>();
-#if RAYSLOADER_DEV
-            services.AddTransient<DevSettingsPage>();
-#endif
             services.AddTransient<AboutPage>();
             services.AddTransient<SupportedSitesPage>();
             services.AddSingleton<MainWindow>();
@@ -110,19 +106,8 @@ public partial class App : Application
     private static async Task<string?> PrepareForInstallAsync(IServiceProvider services, CancellationToken cancellationToken)
     {
         await services.GetRequiredService<IToolMaintenanceService>().WaitForIdleAsync(cancellationToken);
-        if (services.GetService<SettingsAutoSaveService>() is { } autoSave)
-            return await autoSave.FlushAsync(cancellationToken) ? null : autoSave.StatusMessage;
-
-        var settings = services.GetRequiredService<ISettingsService>();
-        try
-        {
-            await settings.SaveAsync(settings.Current, cancellationToken);
-            return null;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or FormatException)
-        {
-            return $"Couldn't save settings: {exception.Message}";
-        }
+        var autoSave = services.GetRequiredService<SettingsAutoSaveService>();
+        return await autoSave.FlushAsync(cancellationToken) ? null : autoSave.StatusMessage;
     }
 
     private static void WriteCrashLog(Exception exception)

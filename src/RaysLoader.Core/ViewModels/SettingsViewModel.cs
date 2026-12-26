@@ -78,7 +78,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         ytDlpSourceText = FormatYtDlpSource(snapshot);
         ffmpegVersionText = FormatFfmpegVersion(snapshot);
         javaScriptRuntimeText = FormatJavaScriptRuntime(snapshot);
-        toolStatus = developmentMode ? CreateDevelopmentToolStatus(toolMaintenanceService) : toolMaintenanceService.LastMessage;
+        toolStatus = CreateInitialToolStatus(toolMaintenanceService);
         // Before reading its state, so that an update that ends right now is not missed.
         galleryDlMaintenanceService.StateChanged += OnGalleryDlStateChanged;
         galleryDlVersionText = FormatGalleryDlVersion(galleryDlMaintenanceService.LastSnapshot);
@@ -144,23 +144,19 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private async Task CheckToolStatusAsync()
     {
         if (!TryBeginToolOperation(isUpdate: false, out var cancellation)) return;
-        ToolStatus = developmentMode ? "Reading installed tool details…" : "Checking the download engine...";
+        ToolStatus = "Reading installed tool details…";
         try
         {
             ApplyToolSnapshot(await toolMaintenanceService.CheckStatusAsync(cancellation.Token));
-            ToolStatus = developmentMode
-                ? $"{toolMaintenanceService.LastMessage} Tool details refreshed; this does not check for yt-dlp updates."
-                : toolMaintenanceService.LastMessage;
+            ToolStatus = $"{toolMaintenanceService.LastMessage} Tool details refreshed; this does not check for yt-dlp updates.";
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
-            ToolStatus = developmentMode ? "Tool details refresh cancelled." : "Backend status check cancelled.";
+            ToolStatus = "Tool details refresh cancelled.";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ProcessLaunchException)
         {
-            ToolStatus = developmentMode
-                ? $"Tool details could not be refreshed: {exception.Message}"
-                : $"Backend status check failed: {exception.Message}";
+            ToolStatus = $"Tool details could not be refreshed: {exception.Message}";
         }
         finally
         {
@@ -172,9 +168,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private async Task UpdateYtDlpAsync()
     {
         if (!TryBeginToolOperation(isUpdate: true, out var cancellation)) return;
-        ToolStatus = developmentMode
-            ? $"Checking the {Settings.YtDlpUpdateChannel.ToString().ToLowerInvariant()} channel and installing a newer yt-dlp version if available…"
-            : $"Checking the {Settings.YtDlpUpdateChannel.ToString().ToLowerInvariant()} yt-dlp channel...";
+        ToolStatus = $"Checking the {Settings.YtDlpUpdateChannel.ToString().ToLowerInvariant()} channel and installing a newer yt-dlp version if available…";
         try
         {
             var result = await toolMaintenanceService.CheckAndUpdateYtDlpAsync(
@@ -185,17 +179,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
-            ToolStatus = developmentMode
-                ? "yt-dlp update check cancelled. You can check again at any time."
-                : toolMaintenanceService.LastMessage;
+            ToolStatus = "yt-dlp update check cancelled. You can check again at any time.";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or YtDlpException or MissingToolException or ProcessLaunchException)
         {
-            ToolStatus = developmentMode
-                ? $"yt-dlp could not be checked or updated: {exception.Message}"
-                : toolMaintenanceService.LastMessage.Length > 0
-                ? toolMaintenanceService.LastMessage
-                : $"yt-dlp update failed: {exception.Message}";
+            ToolStatus = $"yt-dlp could not be checked or updated: {exception.Message}";
         }
         finally
         {
@@ -206,7 +194,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanCancelToolOperation))]
     private void CancelToolOperation()
     {
-        ToolStatus = developmentMode ? "Cancelling…" : "Cancelling backend operation...";
+        ToolStatus = "Cancelling…";
         toolCancellation?.Cancel();
     }
 
@@ -317,11 +305,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         settingsService.Current.HasCompletedOnboarding = false;
         await settingsService.ResetAsync();
         OnPropertyChanged(nameof(Settings));
-        if (developmentMode)
-        {
-            SelectedAuthenticationMethod = AuthenticationOptions.FindMethod(Settings.AuthenticationMode);
-            SelectedBrowser = AuthenticationOptions.FindBrowser(Settings.BrowserCookies);
-        }
+        SelectedAuthenticationMethod = AuthenticationOptions.FindMethod(Settings.AuthenticationMode);
+        SelectedBrowser = AuthenticationOptions.FindBrowser(Settings.BrowserCookies);
         StatusMessage = "Settings reset. The setup walkthrough will open the next time Ray's Loader starts.";
     }
 
@@ -509,7 +494,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         return string.Join(" ", messages);
     }
 
-    private static string CreateDevelopmentToolStatus(IToolMaintenanceService service) =>
+    private static string CreateInitialToolStatus(IToolMaintenanceService service) =>
         service.LastSnapshot is null
             ? "Update availability has not been checked. Check and update yt-dlp to install a newer version if available."
             : $"{service.LastMessage} Use Check and update yt-dlp to check the selected channel for a newer version.";

@@ -73,7 +73,7 @@ public sealed class SettingsViewModelTests
         Assert.Equal("yt-dlp: 2026.08.11.232958", viewModel.YtDlpVersionText);
         Assert.Contains("FFmpeg: 8.0", viewModel.FfmpegVersionText);
         Assert.Contains("node 22.14.0", viewModel.JavaScriptRuntimeText);
-        Assert.Equal("The download engine is ready.", viewModel.ToolStatus);
+        Assert.StartsWith("The download engine is ready.", viewModel.ToolStatus);
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public sealed class SettingsViewModelTests
         await operation;
 
         Assert.False(viewModel.IsToolBusy);
-        Assert.Equal("Backend status check cancelled.", viewModel.ToolStatus);
+        Assert.Equal("Tool details refresh cancelled.", viewModel.ToolStatus);
     }
 
     [Fact]

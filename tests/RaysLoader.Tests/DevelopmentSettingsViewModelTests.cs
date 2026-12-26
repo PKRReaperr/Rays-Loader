@@ -160,10 +160,12 @@ public sealed class DevelopmentSettingsViewModelTests
         Assert.True(viewModel.UpdateYtDlpCommand.CanExecute(null));
     }
 
-    [Fact]
-    public async Task ResetForSetupRefreshesAuthenticationChoices()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ResetForSetupRefreshesAuthenticationChoices(bool developmentMode)
     {
-        using var viewModel = CreateViewModel();
+        using var viewModel = CreateViewModel(developmentMode: developmentMode);
         viewModel.SelectedAuthenticationMethod = AuthenticationOptions.FindMethod(AuthenticationMode.Browser);
         viewModel.SelectedBrowser = AuthenticationOptions.FindBrowser("edge");
 
@@ -176,10 +178,10 @@ public sealed class DevelopmentSettingsViewModelTests
         Assert.False(viewModel.Settings.HasCompletedOnboarding);
     }
 
-    private static SettingsViewModel CreateViewModel(IToolMaintenanceService? tools = null, IUpdateService? updates = null)
+    private static SettingsViewModel CreateViewModel(IToolMaintenanceService? tools = null, IUpdateService? updates = null, bool developmentMode = true)
     {
         updates ??= new RecordingUpdateService();
-        return new(new StubSettingsService(), updates, tools ?? new RecordingToolService(), new FakeGalleryDl(() => string.Empty), TestUpdateInstall.Create(updates), new ImmediateUiDispatcher(), developmentMode: true);
+        return new(new StubSettingsService(), updates, tools ?? new RecordingToolService(), new FakeGalleryDl(() => string.Empty), TestUpdateInstall.Create(updates), new ImmediateUiDispatcher(), developmentMode);
     }
 
     private sealed class StubSettingsService : ISettingsService

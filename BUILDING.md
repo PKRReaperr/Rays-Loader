@@ -83,7 +83,7 @@ Output: `artifacts\RaysLoader-Portable-win-x64.zip`.
 
 ## Troubleshooting
 
-- If tools are not bundled, choose their paths on Settings > Tools. The app also checks `%LOCALAPPDATA%\RaysLoader\tools`, the legacy `%LOCALAPPDATA%\YtDlpGui\tools`, and `PATH`.
+- If tools are not bundled, choose their paths on Settings > Engine > Tool details and custom paths. The app also checks `%LOCALAPPDATA%\RaysLoader\tools`, the legacy `%LOCALAPPDATA%\YtDlpGui\tools`, and `PATH`.
 - Clip downloads and post-processing require FFmpeg.
 - If Bunkr links report that gallery-dl could not be installed, the download engine settings show the reason and can try again. Without access to `codeberg.org`, put a `gallery-dl.exe` in a folder on `PATH`.
 - Delete or rename a corrupt `%LOCALAPPDATA%\RaysLoader\settings.json`; the app also backs up malformed settings automatically.

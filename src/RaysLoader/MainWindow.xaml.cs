@@ -15,11 +15,6 @@ using RaysLoader.Theming;
 using RaysLoader.ViewModels;
 using RaysLoader.Views;
 using Windows.Graphics;
-#if RAYSLOADER_DEV
-using SettingsView = RaysLoader.Views.DevSettingsPage;
-#else
-using SettingsView = RaysLoader.Views.SettingsPage;
-#endif
 
 namespace RaysLoader;
 
@@ -36,10 +31,8 @@ public sealed partial class MainWindow : Window
     private bool _readyToClose;
     private bool _closeInProgress;
     private bool _shortcutRunning;
-#if RAYSLOADER_DEV
-    // Tells the DEV settings page which section the info bar's button should open.
+    // Tells the settings page which section the info bar's button should open.
     private bool _infoBarOffersAppUpdate;
-#endif
     private double _minimumSizeScale;
     // Owns the page on screen and its view model.
     private IDisposable? _currentPage;
@@ -217,19 +210,15 @@ public sealed partial class MainWindow : Window
     private async void CheckForUpdates_Click(object sender, RoutedEventArgs e)
     {
         var page = ShowSettings();
-#if RAYSLOADER_DEV
         page.ShowAppUpdates();
-#endif
         await page.ViewModel.CheckForUpdatesCommand.ExecuteAsync(null);
     }
     private void OpenUpdates_Click(object sender, RoutedEventArgs e)
     {
         UpdateInfoBar.IsOpen = false;
         var page = ShowSettings();
-#if RAYSLOADER_DEV
         if (_infoBarOffersAppUpdate) page.ShowAppUpdates();
         else page.ShowDownloadEngine();
-#endif
     }
 
     private async Task<bool> ConfirmStopAllAsync()
@@ -311,9 +300,7 @@ public sealed partial class MainWindow : Window
             UpdateInfoBar.Title = $"{AppIdentity.DisplayName} {update.Version} is available";
             UpdateInfoBar.Message = "Open Settings to download, verify, and install the update.";
             UpdateInfoBar.Severity = InfoBarSeverity.Informational;
-#if RAYSLOADER_DEV
             _infoBarOffersAppUpdate = true;
-#endif
             UpdateInfoBar.IsOpen = true;
         }
         catch (OperationCanceledException) when (_lifetimeCancellation.IsCancellationRequested)
@@ -371,7 +358,7 @@ public sealed partial class MainWindow : Window
     {
         if (_closeInProgress) return;
         _closeInProgress = true;
-        if (AppIdentity.IsDevelopment && !await TrySaveBeforeExitAsync())
+        if (!await TrySaveBeforeExitAsync())
         {
             _closeInProgress = false;
             return;
@@ -384,7 +371,7 @@ public sealed partial class MainWindow : Window
             _lifetimeCancellation.Cancel();
             _updateInstall.Cancel();
             _updateService.CancelActiveOperations();
-            if (ContentFrame.Content is SettingsView settingsPage)
+            if (ContentFrame.Content is SettingsPage settingsPage)
             {
                 settingsPage.ViewModel.CancelActiveToolOperation();
                 settingsPage.ViewModel.CancelActiveUpdate();
@@ -394,8 +381,7 @@ public sealed partial class MainWindow : Window
             var leftBehind = await _downloadQueue.ShutDownAsync();
             await galleryDlAtRest;
             await _toolMaintenanceService.WaitForIdleAsync();
-            if (AppIdentity.IsDevelopment) App.Services.GetRequiredService<SettingsAutoSaveService>().Dispose();
-            else await SaveOnExitAsync();
+            App.Services.GetRequiredService<SettingsAutoSaveService>().Dispose();
             // An installer that is already running waits for the app to close. The user was
             // told about these folders before it started.
             if (leftBehind.Count > 0 && _updateInstall.State is not UpdateInstallState.Launched) await ReportLeftBehindAsync(leftBehind, "Exit");
@@ -415,15 +401,8 @@ public sealed partial class MainWindow : Window
         RootGrid.IsHitTestVisible = enabled;
     }
 
-    private async Task SaveOnExitAsync()
-    {
-        CaptureWindowPlacement(AppWindow, _settingsService.Current);
-        try { await _settingsService.SaveAsync(_settingsService.Current); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { System.Diagnostics.Debug.WriteLine(exception); }
-    }
-
     /// <summary>
-    /// Saves the last edits of the auto-saving DEV settings. Returns false, with the app
+    /// Saves the last edits of the auto-saving settings. Returns false, with the app
     /// usable again, when that fails and the user chooses to keep editing.
     /// </summary>
     private async Task<bool> TrySaveBeforeExitAsync()
@@ -597,10 +576,10 @@ public sealed partial class MainWindow : Window
         _ => ElementTheme.Default,
     };
 
-    private SettingsView ShowSettings()
+    private SettingsPage ShowSettings()
     {
-        if (ContentFrame.Content is SettingsView existing) return existing;
-        var page = ShowPage<SettingsView>();
+        if (ContentFrame.Content is SettingsPage existing) return existing;
+        var page = ShowPage<SettingsPage>();
         SettingsNavigationItem.IsChecked = true;
         return page;
     }

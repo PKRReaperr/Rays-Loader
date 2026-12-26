@@ -57,9 +57,9 @@ Settings are stored in `%LOCALAPPDATA%\RaysLoader`. Portable builds deliberately
 
 ## Reset or uninstall
 
-Open **Settings > Troubleshooting** to reset settings, managed yt-dlp/gallery-dl/FFmpeg tools, updater files, diagnostics, or legacy app data. Ray's Loader never removes downloaded media, user-selected external tools, or cookie files.
+Open **Settings > Advanced > App data and maintenance** to reset settings, managed yt-dlp/gallery-dl/FFmpeg tools, updater files, diagnostics, or legacy app data. Ray's Loader never removes downloaded media, user-selected external tools, or cookie files.
 
-To uninstall, use **Uninstall Ray's Loader** in the Troubleshooting section or Windows Installed apps. The uninstaller asks whether to keep app data for a normal reinstall or remove settings, managed tools, updater files, and logs for a clean reinstall. Silent uninstalls preserve per-user app data by default.
+To uninstall, use **Uninstall Ray's Loader** in the same place or Windows Installed apps. The uninstaller asks whether to keep app data for a normal reinstall or remove settings, managed tools, updater files, and logs for a clean reinstall. Silent uninstalls preserve per-user app data by default.
 
 ## Feedback and support
 
