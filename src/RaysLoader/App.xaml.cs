@@ -33,7 +33,7 @@ public partial class App : Application
             // Before anything is read, because the running app owns the settings and the downloads.
             if (await ShowRunningAppAsync()) Environment.Exit(0);
 
-            var settings = new SettingsService(AppIdentity.DataDirectory, importLegacySettings: !AppIdentity.IsDevelopment);
+            var settings = new SettingsService(AppIdentity.DataDirectory, importLegacySettings: !AppIdentity.IsPreview);
             await settings.LoadAsync();
             // Before any XAML loads, so every control resolves the accent brushes.
             AccentPalette.Apply(settings.Current.AccentColor);
@@ -44,7 +44,7 @@ public partial class App : Application
             services.AddSingleton<IProcessRunnerService, ProcessRunnerService>();
             services.AddSingleton<IYtDlpArgumentBuilder, YtDlpArgumentBuilder>();
             services.AddSingleton<IProgressParserService, ProgressParserService>();
-            services.AddSingleton<IToolLocatorService>(AppIdentity.IsDevelopment
+            services.AddSingleton<IToolLocatorService>(AppIdentity.IsPreview
                 ? new ToolLocatorService(settings.SettingsDirectory)
                 : new ToolLocatorService());
             services.AddSingleton<IToolMaintenanceService, ToolMaintenanceService>();
@@ -60,10 +60,10 @@ public partial class App : Application
                 provider.GetRequiredService<BunkrDownloadExecutor>(),
                 new BunkrAlbumExecutor(provider.GetRequiredService<IBunkrInspectionService>(), provider.GetRequiredService<IUiDispatcher>())));
             services.AddSingleton<ISupportedSitesService, SupportedSitesService>();
-            // An installed DEV build updates from the DEV channel and compares build versions.
+            // Installed preview editions use their own rolling channel and build number.
             var updatesDirectory = Path.Combine(settings.SettingsDirectory, "updates");
-            services.AddSingleton<IUpdateService>(AppIdentity.DevBuildVersion is { } devBuildVersion
-                ? new GitHubUpdateService(new HttpClient(), updatesDirectory, devBuildVersion, channel: UpdateChannel.Development)
+            services.AddSingleton<IUpdateService>(AppIdentity.BuildVersion is { } buildVersion
+                ? new GitHubUpdateService(new HttpClient(), updatesDirectory, buildVersion, channel: AppIdentity.Channel)
                 : new GitHubUpdateService(new HttpClient(), updatesDirectory));
             services.AddSingleton<IAppDataCleanupService, AppDataCleanupService>();
             services.AddSingleton<IDownloadQueueService, DownloadQueueService>();
@@ -83,8 +83,8 @@ public partial class App : Application
                 provider.GetRequiredService<IToolMaintenanceService>(),
                 provider.GetRequiredService<IGalleryDlMaintenanceService>(),
                 provider.GetRequiredService<UpdateInstallCoordinator>(),
-                provider.GetRequiredService<IUiDispatcher>(), developmentMode: AppIdentity.IsDevelopment,
-                applicationUpdates: AppIdentity.ApplicationUpdatesEnabled));
+                provider.GetRequiredService<IUiDispatcher>(), developmentMode: AppIdentity.IsPreview,
+                applicationUpdates: AppIdentity.ApplicationUpdatesEnabled, channel: AppIdentity.Channel));
             services.AddSingleton(new SettingsAutoSaveService(settings));
             services.AddScoped<SupportedSitesViewModel>();
             services.AddTransient<DownloadsPage>();

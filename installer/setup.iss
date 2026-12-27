@@ -1,14 +1,21 @@
-; Compiled two ways. By default it builds the public Ray's Loader installer.
-; scripts\build-dev-installer.ps1 passes /DDevBuild and /DMyAppVersion=<build version>
-; to build the Ray's Loader DEV installer, which installs side by side with the
-; public app under its own identity, folder, and app data.
-#ifdef DevBuild
+; Stable, Nightly and development builds use independent Windows installation identities.
+#ifdef NightlyBuild
+  #ifdef DevBuild
+    #error Select only one edition.
+  #endif
+  #ifndef MyAppVersion
+    #error The Nightly installer needs a build version.
+  #endif
+  #define MyAppName "Ray's Loader Nightly"
+  #define MyDataDirName "RaysLoaderNightly"
+#elif defined(DevBuild)
   #ifndef MyAppVersion
     #error A DEV installer needs /DMyAppVersion=<build version>.
   #endif
   #define MyAppName "Ray's Loader DEV"
   #define MyDataDirName "RaysLoaderDev"
 #else
+  #define StableBuild
   #define MyAppName "Ray's Loader"
   #define MyAppVersion "1.4.2"
   #define MyDataDirName "RaysLoader"
@@ -17,7 +24,9 @@
 #define MyAppExeName "RaysLoader.exe"
 
 [Setup]
-#ifdef DevBuild
+#ifdef NightlyBuild
+AppId={{1B5388A9-57BB-4257-BAE1-DB7AD99AAE4E}
+#elif defined(DevBuild)
 AppId={{4B8C2F5A-9140-4731-8B53-972033A8454E}
 #else
 AppId={{6F7C01E3-94DE-4E20-AF46-990D181828C4}
@@ -26,17 +35,16 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppVerName={#MyAppName} {#MyAppVersion}
-#ifdef DevBuild
-DefaultDirName={autopf}\RaysLoaderDev
-#else
-DefaultDirName={autopf}\RaysLoader
-#endif
+DefaultDirName={autopf}\{#MyDataDirName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\artifacts
-#ifdef DevBuild
+#ifdef NightlyBuild
+OutputBaseFilename=RaysLoaderNightly-Setup-{#MyAppVersion}
+SetupIconFile=..\src\RaysLoader\Assets\RaysLoader.ico
+#elif defined(DevBuild)
 OutputBaseFilename=RaysLoaderDev-Setup-{#MyAppVersion}
 SetupIconFile=..\src\RaysLoader\Assets\RaysLoader.Dev.ico
 #else
@@ -63,7 +71,9 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
-#ifdef DevBuild
+#ifdef NightlyBuild
+Source: "..\artifacts\nightly\win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#elif defined(DevBuild)
 Source: "..\artifacts\dev\win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #else
 Source: "..\artifacts\publish\win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -127,7 +137,7 @@ begin
 
   ManagedDirectory := ExpandConstant('{localappdata}\{#MyDataDirName}');
   RemoveManagedAppData := SuppressibleMsgBox(
-    'Also remove Ray''s Loader settings, managed tools, updater files, and logs?' + #13#10 + #13#10 +
+    'Also remove {#StringChange(MyAppName, "'", "''")} settings, managed tools, updater files, and logs?' + #13#10 + #13#10 +
     'Folder: ' + ManagedDirectory + #13#10 + #13#10 +
     'Downloaded media, external tools, and cookie files will not be removed.',
     mbConfirmation, MB_YESNO, IDNO) = IDYES;
@@ -135,8 +145,7 @@ begin
   if not RemoveManagedAppData then
     Exit;
 
-#ifndef DevBuild
-  { DEV never used the legacy YtDlpGui folders, so only the public app offers them. }
+#ifdef StableBuild
   LegacyLocalDirectory := ExpandConstant('{localappdata}\YtDlpGui');
   LegacyRoamingDirectory := ExpandConstant('{userappdata}\YtDlpGui');
   if DirExists(LegacyLocalDirectory) or DirExists(LegacyRoamingDirectory) then
@@ -171,7 +180,7 @@ begin
 
   if CleanupFailures <> '' then
     MsgBox(
-      'Ray''s Loader was uninstalled, but some app data could not be removed:' + #13#10 + #13#10 +
+      '{#StringChange(MyAppName, "'", "''")} was uninstalled, but some app data could not be removed:' + #13#10 + #13#10 +
       CleanupFailures + #13#10 + 'Close programs using these files and delete the listed folders manually.',
       mbError, MB_OK);
 end;

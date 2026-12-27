@@ -76,12 +76,12 @@ public sealed partial class MainWindow : Window
         ApplyTheme(settingsService.Current.Theme);
         AccentPalette.Apply(settingsService.Current.AccentColor);
         ApplyCaptionButtonColors();
-        if (AppIdentity.IsDevelopment)
+        if (AppIdentity.IsPreview)
         {
             DevelopmentBadge.Visibility = Visibility.Visible;
-            DevelopmentBadgeText.Text = $"{AppIdentity.DevelopmentLabel} PREVIEW";
+            DevelopmentBadgeText.Text = $"{AppIdentity.EditionLabel} PREVIEW";
         }
-        // A local DEV build has no app updates to check for.
+        // A local preview build has no app updates to check for.
         if (!AppIdentity.ApplicationUpdatesEnabled)
             AppUpdatesSeparator.Visibility = AppUpdatesMenuItem.Visibility = Visibility.Collapsed;
 
@@ -677,9 +677,9 @@ public sealed partial class MainWindow : Window
     {
         var version = typeof(MainWindow).Assembly.GetName().Version;
         var release = version is null ? string.Empty : $"{version.Major}.{version.Minor}.{version.Build}";
-        // Several DEV builds share a release number, so an installed one also shows its build version.
-        if (AppIdentity.DevBuildVersion is { } devBuildVersion) return $"{AppIdentity.DevelopmentLabel} {release}\n{devBuildVersion}";
-        if (AppIdentity.IsDevelopment) return $"{AppIdentity.DevelopmentLabel} {release}";
+        // Several preview builds share a release number, so an installed one also shows its build version.
+        if (AppIdentity.BuildVersion is { } buildVersion) return $"{AppIdentity.EditionLabel} {release}\n{buildVersion}";
+        if (AppIdentity.IsPreview) return $"{AppIdentity.EditionLabel} {release}";
         return version is null ? string.Empty : $"Version {release}";
     }
 

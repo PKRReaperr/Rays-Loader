@@ -1,15 +1,17 @@
 # Ray’s Loader 1.4.2 Nightly · Major UI overhaul
 
-This preview brings the redesigned Windows interface, Bunkr albums and tray downloads together. It contains the app code tested in DEV build **2026.1226.1156**. The version stays at **1.4.2**. Nightly is a source branch, and the [DEV installer](https://github.com/PKRReaperr/Rays-Loader/releases/tag/dev-latest) is the rolling test channel.
+This preview brings the redesigned Windows interface, Bunkr albums and tray downloads together. [Download Ray’s Loader Nightly](https://github.com/PKRReaperr/Rays-Loader/releases/tag/nightly-latest) for Windows x64. It installs alongside the stable app and receives only Nightly updates.
 
 [Watch the 28-second tour](assets/video/rays-loader-nightly.mp4) · [Watch the vertical album demo](assets/video/choose-your-files.mp4)
 
 ## What changed since the previous Nightly
 
+Ray’s Loader Nightly now has its own Windows installer, app data directory and update feed. Install it once, then use **Help → Check for updates** for future Nightly builds.
+
 ### A single Settings page
 
 - Both editions now use the same **Appearance**, **Downloads**, **Engine**, **Authentication** and **Advanced** sections. Appearance changes show immediately. Settings save automatically and the page reports save errors. On exit, you can keep editing if a save fails.
-- Reset and uninstall moved to **Advanced → App data and maintenance**. Resetting settings also resets the authentication choice. Installed DEV builds have their own uninstall action.
+- Reset and uninstall moved to **Advanced → App data and maintenance**. Resetting settings also resets the authentication choice. Installed Nightly builds have their own uninstall action.
 - Engine messages are consistent across editions. After an album inspection, Settings can report the gallery-dl version and source with startup updates disabled. The background version check does not request an update.
 
 ### Albums that run in the queue
@@ -61,7 +63,7 @@ The changes above build on the previous Nightly preview. Together they cover the
 
 - Ray’s Loader can install and update its own gallery-dl from the official Codeberg project. It checks the download checksum and version, preserves working copies on failure and leaves external installations alone. Automatic checks and manual installation are independent of yt-dlp.
 - Managed yt-dlp replacements are verified before rollback copies are removed. App updates coordinate with unfinished downloads and tool operations.
-- DEV installs alongside the stable app with separate shortcuts, settings, tools and update checks. The DEV updater follows the rolling prerelease. Public builds use the stable channel. Local TEST builds provide a separate profile for testing.
-- Expanded automated coverage to **1,629 passing tests** for this preview. All 18 album queue tests also passed ten consecutive runs. BGDesk checks covered compact and wide layouts, album selection, engine status and restoring the tray window. The mixed-format demonstration used simulated transfers.
+- Ray’s Loader Nightly has its own installer, shortcuts, settings, tools and update checks. The Nightly updater follows the `nightly-latest` prerelease. The stable app continues to follow full releases.
+- Expanded automated coverage to **1,635 passing tests** for this preview. All 18 album queue tests also passed ten consecutive runs. BGDesk checks covered compact and wide layouts, album selection, engine status and restoring the tray window. The mixed-format demonstration used simulated transfers.
 
 [Compare the complete stable-to-Nightly diff](https://github.com/PKRReaperr/Rays-Loader/compare/v1.4.1...nightly) · [Back to the overview](README.md)

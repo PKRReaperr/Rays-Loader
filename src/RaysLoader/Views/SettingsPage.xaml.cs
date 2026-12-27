@@ -49,15 +49,15 @@ public sealed partial class SettingsPage : Page
     public SettingsAutoSaveService AutoSave { get; }
 
     // The one page of both editions, so that what is tested in DEV is what the public app gets. Only these texts differ.
-    private Visibility DevelopmentVisibility => VisibleWhen(AppIdentity.IsDevelopment);
+    private Visibility DevelopmentVisibility => VisibleWhen(AppIdentity.IsPreview);
     private Visibility UninstallVisibility => VisibleWhen(AppIdentity.ApplicationUpdatesEnabled);
     private string DevelopmentHint => $"These settings apply only to {AppIdentity.DisplayName}.";
     private string UpdatesTitle => $"{AppIdentity.DisplayName} updates";
-    private string UpdatesDescription => AppIdentity.IsDevelopment
-        ? "DEV builds are test builds published from the dev branch. yt-dlp and gallery-dl are updated separately in Engine."
+    private string UpdatesDescription => AppIdentity.IsPreview
+        ? "Only updates for this edition are offered. Manage yt-dlp and gallery-dl separately in Engine."
         : "New versions come from the project's GitHub releases. yt-dlp and gallery-dl are updated separately in Engine.";
-    private string UpdateCheckLabel => AppIdentity.IsDevelopment
-        ? "Check for a newer DEV build when Ray's Loader DEV starts"
+    private string UpdateCheckLabel => AppIdentity.IsPreview
+        ? $"Check for a newer {AppIdentity.EditionLabel} build when {AppIdentity.DisplayName} starts"
         : "Check for a newer version when Ray's Loader starts";
     private string AppDataDescription => $"Inspect or reset files owned by {AppIdentity.DisplayName}.";
     private string UninstallLabel => $"Uninstall {AppIdentity.DisplayName}…";
@@ -202,7 +202,7 @@ public sealed partial class SettingsPage : Page
         var removeUpdates = new CheckBox { Content = "Clear update cache and rollback installers", IsChecked = true };
         var removeDiagnostics = new CheckBox { Content = "Remove crash logs and settings backups", IsChecked = true };
         // Only the public app imports the data of its predecessor.
-        var removeLegacy = new CheckBox { Content = "Remove legacy YtDlpGui app data", IsChecked = false, Visibility = VisibleWhen(!AppIdentity.IsDevelopment) };
+        var removeLegacy = new CheckBox { Content = "Remove legacy YtDlpGui app data", IsChecked = false, Visibility = VisibleWhen(!AppIdentity.IsPreview) };
         var dialog = new ContentDialog
         {
             Title = $"Reset {AppIdentity.DisplayName} data?",
@@ -213,8 +213,8 @@ public sealed partial class SettingsPage : Page
                 {
                     new TextBlock
                     {
-                        Text = AppIdentity.IsDevelopment
-                            ? "Choose what to reset in this DEV app. Downloads, user-selected tools, cookie files, and the main application's data are kept."
+                        Text = AppIdentity.IsPreview
+                            ? $"Choose what to reset in {AppIdentity.DisplayName}. Downloads, user-selected tools, cookie files, and the main application's data are kept."
                             : "Choose what to reset. Downloads, user-selected tools, and cookie files are never deleted.",
                         TextWrapping = TextWrapping.Wrap,
                     },
@@ -242,7 +242,7 @@ public sealed partial class SettingsPage : Page
         if (removeTools.IsChecked == true) targets |= AppDataCleanupTargets.ManagedTools;
         if (removeUpdates.IsChecked == true) targets |= AppDataCleanupTargets.UpdateArtifacts;
         if (removeDiagnostics.IsChecked == true) targets |= AppDataCleanupTargets.Diagnostics;
-        if (!AppIdentity.IsDevelopment && removeLegacy.IsChecked == true) targets |= AppDataCleanupTargets.LegacyData;
+        if (!AppIdentity.IsPreview && removeLegacy.IsChecked == true) targets |= AppDataCleanupTargets.LegacyData;
 
         if (resetSettings.IsChecked == true)
         {

@@ -24,7 +24,7 @@ body:
       label: Edition
       options:
         - Public installer
-        - DEV build
+        - Nightly build
         - Portable build
     validations:
       required: true

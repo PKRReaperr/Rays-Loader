@@ -22,20 +22,24 @@ dotnet test tests\RaysLoader.Tests\RaysLoader.Tests.csproj -c Release -p:Platfor
 
 ## Publish self-contained x64
 
-### DEV preview (separate from the installed app)
+### Ray's Loader Nightly
+
+Build a local Nightly checkout with `dotnet run --project src\RaysLoader\RaysLoader.csproj -c Debug -p:Platform=x64 -p:NightlyBuild=true`. A local run has in-app updates disabled. To package an installable Nightly build, use the Nightly installer script below.
+
+### Local development only
 
 ```powershell
 .\scripts\publish-dev.ps1 -ToolsDirectory 'C:\path\to\verified-tools'
 & '.\artifacts\dev\win-x64\RaysLoader.exe'
 ```
 
-DEV builds use `%LOCALAPPDATA%\RaysLoaderDev` for settings, managed tools, updater files, and crash logs. They do not import live or legacy settings. The existing **Ray's Loader DEV** shortcut continues to target `artifacts\dev\win-x64\RaysLoader.exe`. Close DEV before republishing it.
+DEV builds use `%LOCALAPPDATA%\RaysLoaderDev` for settings, managed tools, updater files, and crash logs. They do not import live or legacy settings. The development shortcut targets `artifacts\dev\win-x64\RaysLoader.exe`. Close DEV before republishing it.
 
 `.\scripts\publish-dev.ps1 -Test` publishes **Ray's Loader TEST** to `artifacts\test\win-x64`. It is a DEV build with its own app data in `%LOCALAPPDATA%\RaysLoaderTest`, so it can run beside a DEV app that is in use. It is never installed or updated. Both apps cannot coordinate their requests to Bunkr, so do not use Bunkr links in both at the same time.
 
 The DEV settings preview saves changes automatically, previews appearance immediately, and groups settings into categories. **Check and update yt-dlp** checks the selected channel and installs only when needed; **Refresh tool details** reads installed versions. Custom yt-dlp paths remain externally managed. DEV never installs public Ray's Loader updates. A local DEV build is updated with the DEV publish script; a copy installed with the DEV installer updates itself (see **Build DEV installer**).
 
-`-ToolsDirectory` is optional and copies existing tools into the DEV output without changing the source. The public release settings page remains available only in `PublicRelease=true` builds. DEV UI work does not require an installer or a public release publish.
+`-ToolsDirectory` is optional and copies existing tools into the DEV output without changing the source. DEV UI work does not require an installer or a public release publish.
 
 ### Public release
 
@@ -63,7 +67,20 @@ Install Inno Setup 6, then run:
 
 Override the compiler location with `-IsccPath` if needed. Output: `artifacts\RaysLoader-Setup-1.4.2.exe`.
 
-## Build DEV installer
+## Build the Nightly installer
+
+Run this command from the `nightly` branch with Inno Setup 6 installed.
+
+```powershell
+.\scripts\build-nightly-installer.ps1 -ToolsDirectory 'C:\path\to\verified-tools'
+```
+
+The script produces `artifacts\RaysLoaderNightly-Setup-<build version>.exe` from `artifacts\nightly\win-x64`. The UTC build number is independent of the app version. The installer creates **Ray's Loader Nightly** shortcuts, uses `Program Files\RaysLoaderNightly`, and keeps its data and managed tools under `%LOCALAPPDATA%\RaysLoaderNightly`.
+
+Installed copies read only the `nightly-latest` GitHub prerelease. Keep exactly one Nightly installer on that release. The updater verifies its URL, size, checksum and signature policy. Building locally does not publish a release.
+
+## Development-only installer
+
 
 The DEV installer puts **Ray's Loader DEV** on another device for testing. It installs side by side with the public app, with its own install folder (`Program Files\RaysLoaderDev`), shortcuts, and app data.
 

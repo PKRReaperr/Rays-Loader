@@ -10,9 +10,9 @@
 
 ## Try the new interface
 
-[**Download the DEV preview**](https://github.com/PKRReaperr/Rays-Loader/releases/tag/dev-latest) to try the redesigned app alongside your stable installation. Already on DEV? Choose **Help → Check for updates**.
+[**Download Ray’s Loader Nightly**](https://github.com/PKRReaperr/Rays-Loader/releases/tag/nightly-latest) to try the redesigned app alongside your stable installation. Already on Nightly? Choose **Help → Check for updates**.
 
-Prefer the stable version? [Get the latest stable installer](https://github.com/PKRReaperr/Rays-Loader/releases/latest). The stable and DEV apps have separate settings and update channels. The installers are unsigned, so Windows may show a SmartScreen prompt.
+Prefer the stable version? [Get the latest stable installer](https://github.com/PKRReaperr/Rays-Loader/releases/latest). The stable and Nightly apps have separate settings and update channels. The installers are unsigned, so Windows may show a SmartScreen prompt.
 
 ## Follow the queue
 
@@ -50,14 +50,14 @@ Turn on **Keep running in the system tray when closed** to let the queue continu
 
 ```powershell
 dotnet restore RaysLoader.sln -p:Platform=x64
-dotnet run --project src\RaysLoader\RaysLoader.csproj -c Debug -p:Platform=x64
+dotnet run --project src\RaysLoader\RaysLoader.csproj -c Debug -p:Platform=x64 -p:NightlyBuild=true
 ```
 
-The desktop app uses C#, .NET 8 and WinUI 3. The command above runs the local DEV configuration. See [BUILDING.md](BUILDING.md) for the tool layout, troubleshooting, portable archive and installer builds. The public build target for this source is `RaysLoader-Setup-1.4.2.exe`.
+The desktop app uses C#, .NET 8 and WinUI 3. The command above runs the local Nightly configuration with in-app updates disabled. See [BUILDING.md](BUILDING.md) for the tool layout, troubleshooting, portable archive and installer builds. The public build target for this source is `RaysLoader-Setup-1.4.2.exe`.
 
 Bunkr links use [gallery-dl](https://codeberg.org/mikf/gallery-dl), which is not part of the installer. Ray's Loader downloads the latest stable Windows release from the official Codeberg project when it starts, or when the first Bunkr link needs it, and verifies its SHA-256 checksum and version before using it. Turn off **Keep gallery-dl updated when Ray's Loader starts** in the download engine settings to update it only by hand. A missing copy is then installed only when a Bunkr link needs it. The managed copy is in the `tools` folder of the app data. A gallery-dl that you installed yourself, for example with Scoop, is used while there is no managed copy, or while a failed update of it cannot be repaired, and is never changed.
 
-Stable settings are stored in `%LOCALAPPDATA%\RaysLoader` and DEV settings in `%LOCALAPPDATA%\RaysLoaderDev`. Portable builds deliberately use the same per-user location so they also work from read-only folders.
+Stable settings are stored in `%LOCALAPPDATA%\RaysLoader` and Nightly settings in `%LOCALAPPDATA%\RaysLoaderNightly`. Portable builds deliberately use the same per-user location so they also work from read-only folders.
 
 ## Reset or uninstall
 

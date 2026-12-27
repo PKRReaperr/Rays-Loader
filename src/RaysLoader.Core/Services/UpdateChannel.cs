@@ -1,7 +1,7 @@
 namespace RaysLoader.Services;
 
 /// <summary>
-/// Where one edition of the app finds its installer on GitHub. Both channels read
+/// Where one edition of the app finds its installer on GitHub. All channels read
 /// the same public repository and go through the same download and verification.
 /// </summary>
 public sealed class UpdateChannel
@@ -31,6 +31,12 @@ public sealed class UpdateChannel
         "https://api.github.com/repos/PKRReaperr/Rays-Loader/releases/tags/dev-latest",
         "RaysLoaderDev-Setup-",
         rollingTag: "dev-latest");
+
+    public static UpdateChannel Nightly { get; } = new(
+        "Ray's Loader Nightly",
+        "https://api.github.com/repos/PKRReaperr/Rays-Loader/releases/tags/nightly-latest",
+        "RaysLoaderNightly-Setup-",
+        rollingTag: "nightly-latest");
 
     public string ProductName { get; }
     public string ReleaseUrl { get; }

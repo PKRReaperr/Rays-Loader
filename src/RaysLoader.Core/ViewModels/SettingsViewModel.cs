@@ -57,7 +57,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         UpdateInstallCoordinator updateInstall,
         IUiDispatcher dispatcher,
         bool developmentMode = false,
-        bool? applicationUpdates = null)
+        bool? applicationUpdates = null,
+        UpdateChannel? channel = null)
     {
         this.settingsService = settingsService;
         this.updateService = updateService;
@@ -66,8 +67,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         this.updateInstall = updateInstall;
         this.dispatcher = dispatcher;
         this.developmentMode = developmentMode;
+        ProductName = (channel ?? (developmentMode ? UpdateChannel.Development : UpdateChannel.Stable)).ProductName;
         ApplicationUpdatesEnabled = applicationUpdates ?? !developmentMode;
-        updateStatus = !ApplicationUpdatesEnabled ? LocalBuildUpdateStatus
+        updateStatus = !ApplicationUpdatesEnabled
+            ? channel == UpdateChannel.Nightly
+                ? "Local Nightly builds have in-app updates turned off. Install Ray's Loader Nightly to receive Nightly updates."
+                : LocalBuildUpdateStatus
             : updateInstall.IsPending ? updateInstall.StatusMessage
             : CreateInitialUpdateStatus(updateService);
         hasAvailableUpdate = ApplicationUpdatesEnabled && updateService.AvailableUpdate is not null;
@@ -95,7 +100,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     /// from a DEV installer, which carries the build version updates are compared with.
     /// </summary>
     public bool ApplicationUpdatesEnabled { get; }
-    public string ProductName => developmentMode ? "Ray's Loader DEV" : "Ray's Loader";
+    public string ProductName { get; }
     /// <summary>An update is being checked, downloaded, or installed, or is waiting for downloads to finish.</summary>
     public bool IsUpdateActive => IsUpdateBusy || updateInstall.IsPending;
     public bool CanDownloadUpdate => ApplicationUpdatesEnabled && HasAvailableUpdate && !IsUpdateActive;

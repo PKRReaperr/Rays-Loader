@@ -555,6 +555,64 @@ public sealed class UpdateServiceTests : IDisposable
     private GitHubUpdateService CreateService(Func<HttpRequestMessage, HttpResponseMessage> responseFactory) =>
         NewService(new HttpClient(new StubHandler(responseFactory)));
 
+    private static string NightlyReleaseJson(byte[] bytes, string version) =>
+        DevelopmentReleaseJson(bytes, version)
+            .Replace("dev-latest", "nightly-latest", StringComparison.Ordinal)
+            .Replace("RaysLoaderDev-", "RaysLoaderNightly-", StringComparison.Ordinal)
+            .Replace("DEV", "Nightly", StringComparison.Ordinal);
+
+    private GitHubUpdateService CreateNightlyService(Func<HttpRequestMessage, HttpResponseMessage> responseFactory) =>
+        new(new HttpClient(new StubHandler(responseFactory)), _directory, V("2026.1116.900"),
+            new StubSignatureVerifier(new(InstallerSignatureStatus.NotSigned)), new StubLauncher(),
+            channel: UpdateChannel.Nightly);
+
+    [Fact]
+    public async Task NightlyReadsOnlyItsOwnRollingInstaller()
+    {
+        var bytes = Bytes("nightly installer");
+        using var service = CreateNightlyService(request =>
+        {
+            Assert.Equal("https://api.github.com/repos/PKRReaperr/Rays-Loader/releases/tags/nightly-latest",
+                request.RequestUri?.AbsoluteUri);
+            return JsonResponse(NightlyReleaseJson(bytes, "2026.1116.1830"));
+        });
+        var update = await service.CheckForUpdateAsync();
+        Assert.NotNull(update);
+        Assert.Equal("nightly-latest", update.Tag);
+        Assert.Equal("RaysLoaderNightly-Setup-2026.1116.1830.exe", update.InstallerName);
+        Assert.Equal(Hash(bytes), update.Sha256);
+        Assert.Equal("Ray's Loader Nightly", UpdateChannel.Nightly.ProductName);
+    }
+
+    [Theory]
+    [InlineData("stable")]
+    [InlineData("development")]
+    [InlineData("development asset")]
+    [InlineData("stable asset")]
+    public async Task NightlyRejectsOtherChannels(string kind)
+    {
+        var bytes = Bytes("wrong channel");
+        const string version = "2026.1116.1830";
+        var json = kind switch
+        {
+            "stable" => ReleaseJson("v9.0.0", bytes),
+            "development" => DevelopmentReleaseJson(bytes, version),
+            "development asset" => NightlyReleaseJson(bytes, version).Replace("RaysLoaderNightly-", "RaysLoaderDev-", StringComparison.Ordinal),
+            _ => NightlyReleaseJson(bytes, version).Replace("RaysLoaderNightly-", "RaysLoader-", StringComparison.Ordinal),
+        };
+        using var service = CreateNightlyService(_ => JsonResponse(json));
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.CheckForUpdateAsync());
+        Assert.Null(service.AvailableUpdate);
+    }
+
+    [Fact]
+    public async Task DevelopmentRejectsNightly()
+    {
+        using var service = CreateDevelopmentService(_ => JsonResponse(NightlyReleaseJson(Bytes("nightly"), "2026.1116.1830")));
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.CheckForUpdateAsync());
+        Assert.Null(service.AvailableUpdate);
+    }
+
     // The running DEV build is 2026.1116.900: 16 November 2026, 09:00 UTC.
     private GitHubUpdateService CreateDevelopmentService(Func<HttpRequestMessage, HttpResponseMessage> responseFactory, StubLauncher? launcher = null) =>
         new(new HttpClient(new StubHandler(responseFactory)), _directory, V("2026.1116.900"),
