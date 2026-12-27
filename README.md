@@ -1,54 +1,50 @@
 <p align="center">
-  <img src="assets/screenshots/ray-loader-hero.png" alt="Ray's Loader" width="100%">
+  <a href="assets/video/rays-loader-nightly.mp4"><img src="assets/screenshots/ray-loader-hero.png" alt="Ray’s Loader Nightly, with an illustrated download queue. Open the 28-second video tour." width="100%"></a>
 </p>
 
-# Ray's Loader
+# Ray’s Loader · Nightly
 
-Ray's Loader is a modern Windows 11 media downloader powered by yt-dlp.
+**A major UI overhaul for Windows 11.** Paste a link, pick the files you want and keep track of your downloads in one window. Ray’s Loader supports video, audio, playlists and clips through yt-dlp, plus original Bunkr images and videos through gallery-dl.
 
-## Download
+[Watch the tour · 28s](assets/video/rays-loader-nightly.mp4)　/　[Watch the vertical demo · 16s](assets/video/choose-your-files.mp4)　/　[Read all changes](NIGHTLY.md)
 
-[Download the latest Windows installer](https://github.com/PKRReaperr/Rays-Loader/releases/latest/download/RaysLoader-Setup-1.4.2.exe)
+## Try the new interface
 
-Run the downloaded `.exe` and follow the installer. Windows may show a SmartScreen warning because the installer is not currently code-signed.
+[**Download the DEV preview**](https://github.com/PKRReaperr/Rays-Loader/releases/tag/dev-latest) to try the redesigned app alongside your stable installation. Already on DEV? Choose **Help → Check for updates**.
 
-The primary application is a native C#/.NET 8 WinUI 3 desktop app. It provides a Fluent, resizable download queue; asynchronous media analysis; video, audio, playlist, subtitle, metadata, thumbnail, and clip downloads; per-item progress and live terminal logs; cancellation and retry; persistent settings; verified in-app updates; and selectable bundled or external yt-dlp/FFmpeg tools. Ray's Loader automatically enables a bundled Deno runtime or a compatible Node installation for modern YouTube extraction.
+Prefer the stable version? [Get the latest stable installer](https://github.com/PKRReaperr/Rays-Loader/releases/latest). The stable and DEV apps have separate settings and update channels. The installers are unsigned, so Windows may show a SmartScreen prompt.
 
-## Features
+## Follow the queue
 
-### Manage downloads
+Use the sidebar to switch between running, queued, completed and failed downloads. Each row shows its own progress or error. Open the log for details, retry a failed item or use **File → Open download folder**.
 
-Track queued, running, completed, and failed items in one clean view.
+![Dark theme showing previews, two downloads in progress, two queued and two completed](assets/screenshots/manage-downloads.png)
 
-<p align="center">
-  <img src="assets/screenshots/manage-downloads.png" alt="Manage downloads in Ray's Loader" width="760">
-</p>
+## Choose what to save
 
-### Add downloads instantly
+Press **Ctrl+N** to add a download or **Ctrl+V** to paste links. Enter one URL per line. For supported yt-dlp links, choose video or audio, set the quality and container, trim a clip, or include subtitles, metadata and thumbnails.
 
-Paste links, choose formats, set quality, and send everything straight to the queue.
+![Add download dialog with format, quality, container and destination controls](assets/screenshots/add-downloads.png)
 
-<p align="center">
-  <img src="assets/screenshots/add-downloads.png" alt="Add a download in Ray's Loader" width="760">
-</p>
+### A whole Bunkr album or just a few files
 
-**Quick download album** reads a Bunkr album in the background and starts its videos and images. You can keep adding links while it reads. If the album also contains audio, archives, or other unsupported files, the album summary shows how many were skipped. Each video and image has its own download status.
+**Quick download album** reads the listing in the background and queues the original videos and images. **Choose files** opens a preview grid instead. Search by name or use the available metadata to filter and sort. Selections survive filter changes, and you can see how many selected files are hidden.
 
-If the listing is incomplete or a video or image cannot be identified safely, the album stays in the list with an explanation. **Retry** reads it again and adds only new files.
+![Bunkr album picker with three files selected and a combined size of 52 MB](assets/screenshots/choose-files.png)
 
-### Customize your setup
+Audio and archives are skipped in mixed Bunkr albums. If a listing is incomplete or a supported file cannot be identified safely, the album stays in the queue with an explanation. **Retry** reads it again and adds only new files.
 
-Choose your theme, accent color, output folder, and download preferences.
+## Choose a theme and keep downloading
 
-<p align="center">
-  <img src="assets/screenshots/customize-settings.png" alt="Customize Ray's Loader settings" width="760">
-</p>
+Open **Settings → Appearance** to switch between system, light and dark themes and choose an accent. Changes save automatically.
 
-<sub>Screenshots show Blender Foundation open movies (<a href="https://studio.blender.org/films/">studio.blender.org</a>), licensed CC BY.</sub>
+Turn on **Keep running in the system tray when closed** to let the queue continue after the window closes. Hover over the icon for progress, click to reopen, or right-click and choose **Exit** to quit.
 
-### Keep downloading in the background
+![Light appearance settings with the navy accent and close-to-tray enabled](assets/screenshots/customize-settings.png)
 
-Turn on **Settings > Appearance > Keep running in the system tray when closed** to let downloads go on after you close the window. Point at the tray icon to see how many downloads are complete, and click it to open the window again. To quit, use **File > Exit** or right-click the icon. Starting Ray's Loader a second time shows the window that is already running.
+<sub>Captured in the Windows app with sample links, illustrated thumbnails and simulated progress. The videos use the same interface with animated camera moves and click highlights.</sub>
+
+
 
 ## Quick start
 
@@ -57,11 +53,11 @@ dotnet restore RaysLoader.sln -p:Platform=x64
 dotnet run --project src\RaysLoader\RaysLoader.csproj -c Debug -p:Platform=x64
 ```
 
-For release builds, the installer, portable archive, tool layout, and troubleshooting, see [BUILDING.md](BUILDING.md).
+The desktop app uses C#, .NET 8 and WinUI 3. The command above runs the local DEV configuration. See [BUILDING.md](BUILDING.md) for the tool layout, troubleshooting, portable archive and installer builds. The public build target for this source is `RaysLoader-Setup-1.4.2.exe`.
 
 Bunkr links use [gallery-dl](https://codeberg.org/mikf/gallery-dl), which is not part of the installer. Ray's Loader downloads the latest stable Windows release from the official Codeberg project when it starts, or when the first Bunkr link needs it, and verifies its SHA-256 checksum and version before using it. Turn off **Keep gallery-dl updated when Ray's Loader starts** in the download engine settings to update it only by hand. A missing copy is then installed only when a Bunkr link needs it. The managed copy is in the `tools` folder of the app data. A gallery-dl that you installed yourself, for example with Scoop, is used while there is no managed copy, or while a failed update of it cannot be repaired, and is never changed.
 
-Settings are stored in `%LOCALAPPDATA%\RaysLoader`. Portable builds deliberately use the same per-user location so they also work from read-only folders.
+Stable settings are stored in `%LOCALAPPDATA%\RaysLoader` and DEV settings in `%LOCALAPPDATA%\RaysLoaderDev`. Portable builds deliberately use the same per-user location so they also work from read-only folders.
 
 ## Reset or uninstall
 
