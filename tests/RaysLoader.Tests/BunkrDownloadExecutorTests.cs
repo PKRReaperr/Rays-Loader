@@ -96,6 +96,7 @@ public sealed class BunkrDownloadExecutorTests : IDisposable
             [
                 "--config-ignore", "--no-input", "--no-colors", "--no-postprocessors", "-o", "cache.file=null",
                 "--retries", "1", "--http-timeout", "30",
+                .. GalleryDlCommand.ExtractorArguments(GalleryDlCommand.UsesOwnExtractors, AppContext.BaseDirectory),
                 "--no-mtime", "-o", "downloader.adjust-extensions=false",
                 "-o", """output.mode={"start":"","skip":"","success":"rays-saved\n","progress":"rays-progress:{0}|{1}|\n","progress-total":"rays-progress:{0}|{1}|{3}\n"}""",
                 "-D", ".", "-f", "original",
@@ -674,6 +675,10 @@ public sealed class BunkrDownloadExecutorTests : IDisposable
     [InlineData("[downloader.http][warning] '404 Not Found' for '" + SignedLink + "'", "no longer exists")]
     [InlineData("[downloader.http][warning] '503 Service Unavailable' for '" + SignedLink + "' (2/2)", "could not be reached")]
     [InlineData("[bunkr][error] HttpError: '404 Not Found' for 'https://bunkr.si/f/private-name'", "no longer exists")]
+    [InlineData("[bunkr][error] HttpError: '400 Bad Request' for 'https://media.example.test/api/_001_v2'", "does not show whether")]
+    [InlineData("[bunkr][error] HttpError: '404 Not Found' for 'https://media.example.test/api/_001_v2'", "does not show whether")]
+    [InlineData("[bunkr][error] HttpError: '404 Not Found' for 'https://bunkr.si/sign?path=/private-name'", "does not show whether")]
+    [InlineData("[bunkr][error] HttpError: '403 Forbidden' for 'https://media.example.test/sign?path=/private-name'", "refused")]
     [InlineData("Traceback: private-name", "could not download")]
     public async Task ProblemsAreExplainedWithoutWhatTheToolPrinted(string line, string explanation)
     {

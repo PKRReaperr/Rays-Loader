@@ -4,6 +4,7 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <RootNamespace>RaysLoader.Tests</RootNamespace>
+    <DefineConstants Condition="'$(NightlyBuild)' == 'true'">$(DefineConstants);RAYSLOADER_NIGHTLY</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\RaysLoader.Core\RaysLoader.Core.csproj" />

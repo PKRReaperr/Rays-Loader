@@ -334,6 +334,7 @@ public sealed partial class BunkrDownloadExecutor : IDownloadExecutor
         BunkrInspectionProblem.AccessDenied => "Bunkr refused the request. If the link had expired, Retry asks for a new one.",
         BunkrInspectionProblem.NotFound => "The file no longer exists on Bunkr.",
         BunkrInspectionProblem.Network => "Bunkr could not be reached.",
+        BunkrInspectionProblem.ServiceError => "Bunkr's file service rejected the request. This does not show whether the file still exists. Try again later.",
         _ => "gallery-dl could not download this file.",
     };
 

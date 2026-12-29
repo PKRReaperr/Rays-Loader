@@ -36,7 +36,9 @@ public sealed class BunkrInspectionServiceTests
         Assert.Equal(
             [
                 "--config-ignore", "--no-input", "--no-colors", "--no-postprocessors", "-o", "cache.file=null",
-                "--retries", "1", "--http-timeout", "30", "--dump-json", "https://bunkr.si/a/FakeAlbum",
+                "--retries", "1", "--http-timeout", "30",
+                .. GalleryDlCommand.ExtractorArguments(GalleryDlCommand.UsesOwnExtractors, AppContext.BaseDirectory),
+                "--dump-json", "https://bunkr.si/a/FakeAlbum",
             ],
             request.Arguments);
         Assert.Null(request.Environment);
@@ -657,6 +659,20 @@ public sealed class BunkrInspectionServiceTests
 
         _now += TimeSpan.FromSeconds(721);
         Assert.Equal(BunkrListingStatus.Uncertain, (await service.InspectAsync(other)).Status);
+    }
+
+    [Fact]
+    public async Task AFailedApiRequestIsNotRepeatedAndIsNotKept()
+    {
+        _runner.Prints(Dump(Error("AbortExtraction", "Album deleted")), exitCode: 1,
+            "[bunkr][error] HttpError: '400 Bad Request' for 'https://dl.example.test/api/_001_v2'");
+        _runner.Prints(Listing(File(1)));
+        var service = CreateService();
+
+        Assert.Equal(BunkrInspectionProblem.ServiceError, (await service.InspectAsync(Album)).Problem);
+        Assert.Single(_runner.Requests);
+        Assert.Equal(BunkrListingStatus.Uncertain, (await service.InspectAsync(Album)).Status);
+        Assert.Empty(_delays);
     }
 
     [Theory]

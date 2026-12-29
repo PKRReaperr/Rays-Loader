@@ -571,6 +571,67 @@ public sealed class BunkrListingParserTests
         AssertFailed(problem, Read("[]", [$"[bunkr][error] {error}: {message}"], exitCode: 1));
     }
 
+    /// <summary>gallery-dl says "Album deleted" for any 400 of the API that it asks about each file, which proves nothing.</summary>
+    [Theory]
+    [InlineData("'400 Bad Request' for 'https://dl.example.test/api/_001_v2'", BunkrInspectionProblem.ServiceError)]
+    [InlineData("'404 Not Found' for 'https://dl.example.test/api/_001_v2'", BunkrInspectionProblem.ServiceError)]
+    [InlineData("'410 Gone' for 'https://dl.example.test/api/_001_v2?x=1'", BunkrInspectionProblem.ServiceError)]
+    [InlineData("'404 Not Found' for 'https://sign.example.test/sign?path=FAKE-PATH'", BunkrInspectionProblem.ServiceError)]
+    // What is left of a 403 from the signing service, because gallery-dl then asks a domain that has none.
+    [InlineData("'404 Not Found' for 'https://bunkr.si/sign?path=%2FFAKE-PATH.mp4'", BunkrInspectionProblem.ServiceError)]
+    [InlineData("'404 Not Found' for 'https://bunkr.si/api/_001_v2'", BunkrInspectionProblem.ServiceError)]
+    [InlineData("'403 Forbidden' for 'https://sign.example.test/sign?path=FAKE-PATH'", BunkrInspectionProblem.AccessDenied)]
+    [InlineData("'429 Too Many Requests' for 'https://dl.example.test/api/_001_v2'", BunkrInspectionProblem.RateLimited)]
+    [InlineData("'403 Forbidden' for 'https://dl.example.test/api/_001_v2'", BunkrInspectionProblem.AccessDenied)]
+    [InlineData("'503 Service Unavailable' for 'https://dl.example.test/api/_001_v2'", BunkrInspectionProblem.Network)]
+    public void AFailedApiRequestDoesNotMeanThatTheAlbumIsGone(string message, BunkrInspectionProblem problem)
+    {
+        var request = $"[bunkr][error] HttpError: {message}";
+        const string Deleted = "[bunkr][error] AbortExtraction: Album deleted";
+
+        BunkrInspectionResult[] results =
+        [
+            Read("[]", [request], exitCode: 4),
+            Read("[]", [request, Deleted], exitCode: 1),
+            Read("[]", [Deleted, request], exitCode: 1),
+            Read(Dump(Error("AbortExtraction", "Album deleted")), [request]),
+            Read(Dump(Error("HttpError", message), Error("AbortExtraction", "Album deleted"))),
+        ];
+
+        foreach (var result in results)
+        {
+            AssertFailed(problem, result);
+            Assert.DoesNotContain("no longer exists", result.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("example.test", result + result.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("FAKE-", result + result.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("https://bunkr.si/a/FakeAlbum")]
+    [InlineData("https://bunkr.si/a/api")]
+    [InlineData("https://bunkr.si/f/sign")]
+    [InlineData("https://bunkr.si/f/fakeslug00001?next=/sign?path=x")]
+    [InlineData("https://bunkr.si/f/fakeslug00001?next=/api/x")]
+    public void AMissingPageStillMeansThatItIsGone(string page)
+    {
+        const string Api = "[bunkr][error] HttpError: '400 Bad Request' for 'https://dl.example.test/api/_001_v2'";
+        var missing = $"[bunkr][error] HttpError: '404 Not Found' for '{page}'";
+
+        AssertFailed(BunkrInspectionProblem.NotFound, Read("[]", [missing], exitCode: 4));
+        AssertFailed(BunkrInspectionProblem.NotFound, Read("[]", [Api, missing], exitCode: 4));
+        AssertFailed(BunkrInspectionProblem.NotFound, Read("[]", [missing, Api], exitCode: 4));
+    }
+
+    [Fact]
+    public void AFailedApiRequestKeepsTheFilesThatWereListed()
+    {
+        var result = Read(Listing([File(1)], count: 2), ["[bunkr][error] HttpError: '400 Bad Request' for 'https://dl.example.test/api/_001_v2'"]);
+
+        Assert.Equal((BunkrListingStatus.Partial, BunkrInspectionProblem.ServiceError), (result.Status, result.Problem));
+        Assert.Single(result.Items);
+    }
+
     [Fact]
     public void ReadsAnExposedRetryAfter()
     {

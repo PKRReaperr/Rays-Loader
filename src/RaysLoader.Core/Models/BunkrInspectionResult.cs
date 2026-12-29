@@ -39,6 +39,8 @@ public enum BunkrInspectionProblem
     AccessDenied,
     NotFound,
     Network,
+    /// <summary>Bunkr's own API rejected a request. It does not tell whether the album or file still exists.</summary>
+    ServiceError,
     ToolError,
 }
 
@@ -107,6 +109,7 @@ public sealed record BunkrInspectionResult
             BunkrInspectionProblem.AccessDenied => "Bunkr refused the request.",
             BunkrInspectionProblem.NotFound => "The album or file no longer exists.",
             BunkrInspectionProblem.Network => "Bunkr could not be reached.",
+            BunkrInspectionProblem.ServiceError => "Bunkr's file service rejected the request. This does not show whether the album or file still exists. Try again later.",
             _ => "gallery-dl could not read this link.",
         },
     };
