@@ -1,0 +1,113 @@
+<ContentDialog
+    x:Class="RaysLoader.Views.UpdateDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Style="{StaticResource RlDialogStyle}"
+    PrimaryButtonStyle="{StaticResource AccentButtonStyle}"
+    DefaultButton="None"
+    PrimaryButtonClick="PrimaryButton_Click"
+    Opened="Dialog_Opened"
+    Closing="Dialog_Closing"
+    Closed="Dialog_Closed"
+    AutomationProperties.Name="App update">
+    <!-- No default button: the window can open by itself, and a key that was meant for something else must not start the update. -->
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">640</x:Double>
+    </ContentDialog.Resources>
+    <Grid x:Name="ContentPanel" Loaded="ContentPanel_Loaded" Unloaded="ContentPanel_Unloaded" RowSpacing="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Image x:Name="Logo" Width="48" Height="48" VerticalAlignment="Top" AutomationProperties.AccessibilityView="Raw" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock x:Name="TitleText" Style="{StaticResource RlTitleTextStyle}" AutomationProperties.HeadingLevel="Level1" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock x:Name="MessageText" Style="{StaticResource RlCaptionTextStyle}" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Installed version, new version, then where it comes from and how large it is. -->
+        <Border x:Name="VersionPanel" Grid.Row="1" Style="{StaticResource RlPanelStyle}" Visibility="Collapsed">
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Installed" Style="{StaticResource RlLabelTextStyle}" />
+                    <TextBlock x:Name="CurrentVersionText" Style="{StaticResource RlTableTextStyle}" />
+                </StackPanel>
+                <FontIcon Grid.Column="1" VerticalAlignment="Center" FontSize="14" Glyph="&#xE72A;" Foreground="{ThemeResource RlTextMutedBrush}" AutomationProperties.AccessibilityView="Raw" />
+                <StackPanel Grid.Column="2" Spacing="4">
+                    <TextBlock Text="New version" Style="{StaticResource RlLabelTextStyle}" />
+                    <TextBlock x:Name="AvailableVersionText" Style="{StaticResource RlTableTextStyle}" FontWeight="SemiBold" Foreground="{ThemeResource RlAccentTextBrush}" />
+                </StackPanel>
+                <StackPanel Grid.Column="4" Spacing="4">
+                    <TextBlock Text="Channel" Style="{StaticResource RlLabelTextStyle}" />
+                    <TextBlock x:Name="ChannelText" Style="{StaticResource RlTableTextStyle}" />
+                </StackPanel>
+                <StackPanel Grid.Column="5" Spacing="4">
+                    <TextBlock Text="Download size" Style="{StaticResource RlLabelTextStyle}" />
+                    <TextBlock x:Name="SizeText" Style="{StaticResource RlTableTextStyle}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <StackPanel x:Name="ActivityPanel" Grid.Row="2" Spacing="8" Visibility="Collapsed">
+            <ProgressBar x:Name="ActivityProgress" Minimum="0" Maximum="100" AutomationProperties.Name="Update progress" />
+            <TextBlock x:Name="ProgressText" Style="{StaticResource RlMetadataTextStyle}" />
+            <InfoBar
+                x:Name="ErrorBar"
+                Visibility="Collapsed"
+                CornerRadius="{StaticResource RlMediumCornerRadius}"
+                FontFamily="{StaticResource RlUiFont}"
+                IsClosable="False"
+                IsOpen="False"
+                Severity="Error" />
+        </StackPanel>
+
+        <Border x:Name="NotesPanel" Grid.Row="3" Style="{StaticResource RlPanelStyle}" Padding="0" Visibility="Collapsed">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Border Padding="16,8,8,8" BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="0,0,0,1">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock VerticalAlignment="Center" Text="What's new" Style="{StaticResource RlTableTextStyle}" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2" />
+                        <HyperlinkButton x:Name="ReleaseLink" Grid.Column="1" Padding="8,4" Content="View on GitHub" AutomationProperties.Name="View this release on GitHub" />
+                    </Grid>
+                </Border>
+                <!-- A tab stop, so that the arrow keys scroll it. -->
+                <ScrollViewer
+                    x:Name="NotesScrollViewer"
+                    Grid.Row="1"
+                    Padding="16"
+                    HorizontalScrollBarVisibility="Disabled"
+                    HorizontalScrollMode="Disabled"
+                    IsTabStop="True"
+                    UseSystemFocusVisuals="True"
+                    VerticalScrollBarVisibility="Auto"
+                    AutomationProperties.Name="Release notes">
+                    <StackPanel x:Name="NotesContent" />
+                </ScrollViewer>
+            </Grid>
+        </Border>
+    </Grid>
+</ContentDialog>

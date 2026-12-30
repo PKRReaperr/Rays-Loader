@@ -3,112 +3,79 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:models="using:RaysLoader.Models"
-    xmlns:controls="using:RaysLoader.Controls"
+    xmlns:views="using:RaysLoader.Views"
     NavigationCacheMode="Required">
     <Page.Resources>
-        <Style x:Key="TagBorderStyle" TargetType="Border">
-            <Setter Property="HorizontalAlignment" Value="Left" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Padding" Value="7,3" />
-            <Setter Property="BorderThickness" Value="1" />
+        <views:DownloadTableColumns x:Key="TableColumns" />
+        <!-- Makes the track as thick as the bar, so the part that is left stays visible. -->
+        <x:Double x:Key="ProgressBarTrackHeight">4</x:Double>
+        <!-- Labels inside buttons. They take size and colour from their button. -->
+        <Style TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource RlUiFont}" />
         </Style>
-        <Style x:Key="TagTextStyle" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="{StaticResource RlMonoStrongFont}" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="FontSize" Value="10" />
-            <Setter Property="CharacterSpacing" Value="100" />
-        </Style>
-        <Style x:Key="BracketStyle" TargetType="Border">
-            <Setter Property="Width" Value="10" />
-            <Setter Property="Height" Value="10" />
-            <Setter Property="BorderBrush" Value="{ThemeResource RlAccentLineBrush}" />
-            <Setter Property="IsHitTestVisible" Value="False" />
+        <Style x:Key="StatusIconStyle" TargetType="FontIcon">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
         </Style>
     </Page.Resources>
 
     <Grid x:Name="Root" AllowDrop="True" DragOver="Root_DragOver" Drop="Root_Drop" Background="{ThemeResource RlBackgroundBrush}">
-        <controls:BlueprintGrid LineBrush="{ThemeResource RlGridLineBrush}" CellSize="48" />
-
-        <Grid Padding="36,30,36,28" RowSpacing="22">
+        <Grid x:Name="ContentGrid" Padding="32" RowSpacing="16">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- Heading and counters. -->
-            <Grid ColumnSpacing="24">
+            <!-- Heading and the primary action. -->
+            <Grid ColumnSpacing="16">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Bottom" Spacing="10">
-                    <TextBlock Style="{StaticResource RlLabelTextStyle}" Foreground="{ThemeResource RlAccentTextBrush}">
-                        <Run Text="// " /><Run Text="{Binding SelectedFilter, Converter={StaticResource UppercaseConverter}}" />
-                    </TextBlock>
-                    <TextBlock Style="{StaticResource RlDisplayTextStyle}" Text="DOWNLOADS" AutomationProperties.HeadingLevel="Level1" AutomationProperties.Name="Downloads" />
-                </StackPanel>
-                <Border Grid.Column="1" VerticalAlignment="Bottom" Background="{ThemeResource RlBackgroundBrush}" BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="1,1,0,1">
-                    <StackPanel Orientation="Horizontal">
-                        <Border Padding="18,10,18,12" MinWidth="96" BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="0,0,1,0">
-                            <StackPanel Spacing="6">
-                                <TextBlock Style="{StaticResource RlLabelTextStyle}" FontSize="10" Text="RUNNING" />
-                                <TextBlock Style="{StaticResource RlStatNumberTextStyle}" Foreground="{ThemeResource RlAccentTextBrush}" Text="{Binding RunningCount, Converter={StaticResource TwoDigitConverter}}" />
-                            </StackPanel>
-                        </Border>
-                        <Border Padding="18,10,18,12" MinWidth="96" BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="0,0,1,0">
-                            <StackPanel Spacing="6">
-                                <TextBlock Style="{StaticResource RlLabelTextStyle}" FontSize="10" Text="QUEUED" />
-                                <TextBlock Style="{StaticResource RlStatNumberTextStyle}" Text="{Binding QueuedCount, Converter={StaticResource TwoDigitConverter}}" />
-                            </StackPanel>
-                        </Border>
-                        <Border Padding="18,10,18,12" MinWidth="96" BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="0,0,1,0">
-                            <StackPanel Spacing="6">
-                                <TextBlock Style="{StaticResource RlLabelTextStyle}" FontSize="10" Text="COMPLETED" />
-                                <TextBlock Style="{StaticResource RlStatNumberTextStyle}" Text="{Binding CompletedCount, Converter={StaticResource TwoDigitConverter}}" />
-                            </StackPanel>
-                        </Border>
-                        <Border Padding="18,10,18,12" MinWidth="96" BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="0,0,1,0">
-                            <StackPanel Spacing="6">
-                                <TextBlock Style="{StaticResource RlLabelTextStyle}" FontSize="10" Text="FAILED" />
-                                <TextBlock Style="{StaticResource RlStatNumberTextStyle}" Text="{Binding FailedCount, Converter={StaticResource TwoDigitConverter}}" />
-                            </StackPanel>
-                        </Border>
+                <TextBlock VerticalAlignment="Center" Style="{StaticResource RlPageTitleTextStyle}" Text="Downloads" AutomationProperties.HeadingLevel="Level1" />
+                <Button Grid.Column="1" Style="{StaticResource RlPrimaryButtonStyle}" Command="{Binding AddDownloadCommand}" AutomationProperties.Name="Add download">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="16" Glyph="&#xE710;" />
+                        <TextBlock Text="Add download" />
                     </StackPanel>
-                </Border>
+                </Button>
             </Grid>
 
             <!-- Queue commands. -->
             <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
-                <Button Style="{StaticResource RlToolbarAccentButtonStyle}" Command="{Binding AddDownloadCommand}" AutomationProperties.Name="Add download">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <FontIcon FontSize="13" Glyph="&#xE710;" />
-                        <TextBlock Text="ADD" />
+                <Button Style="{StaticResource RlSecondaryButtonStyle}" Command="{Binding StartQueueCommand}" AutomationProperties.Name="Start all queued downloads">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="16" Glyph="&#xE768;" />
+                        <TextBlock Text="Start queue" />
                     </StackPanel>
                 </Button>
-                <Button Style="{StaticResource RlToolbarButtonStyle}" Command="{Binding StartQueueCommand}" AutomationProperties.Name="Start all queued downloads">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <FontIcon FontSize="12" Glyph="&#xE768;" />
-                        <TextBlock Text="START QUEUE" />
+                <Button
+                    Style="{StaticResource RlSecondaryButtonStyle}"
+                    Command="{Binding StopAllCommand}"
+                    IsEnabled="{x:Bind views:DownloadRowText.HasUnfinished(ViewModel.RunningCount, ViewModel.QueuedCount), Mode=OneWay}"
+                    AutomationProperties.Name="Stop all active and queued downloads">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="16" Glyph="&#xE71A;" />
+                        <TextBlock Text="Stop all" />
                     </StackPanel>
                 </Button>
-                <ToggleButton x:Name="StopAllToggle" Style="{StaticResource RlToolbarToggleButtonStyle}" Click="StopAllToggle_Click" AutomationProperties.Name="Stop all active and queued downloads">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <FontIcon FontSize="12" Glyph="&#xE71A;" />
-                        <TextBlock Text="STOP ALL REMAINING" />
-                    </StackPanel>
-                </ToggleButton>
-                <Button Style="{StaticResource RlToolbarButtonStyle}" Command="{Binding RetryAllFailedCommand}" AutomationProperties.Name="Retry all failed downloads">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <FontIcon FontSize="13" Glyph="&#xE72C;" />
-                        <TextBlock Text="RETRY FAILED" />
+                <Button
+                    Style="{StaticResource RlSecondaryButtonStyle}"
+                    Command="{Binding RetryAllFailedCommand}"
+                    IsEnabled="{x:Bind views:DownloadRowText.HasAny(ViewModel.FailedCount), Mode=OneWay}"
+                    AutomationProperties.Name="Retry all failed downloads">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="16" Glyph="&#xE72C;" />
+                        <TextBlock Text="Retry failed" />
                     </StackPanel>
                 </Button>
-                <Button Style="{StaticResource RlToolbarButtonStyle}" Width="44" Padding="0" AutomationProperties.Name="More queue actions" ToolTipService.ToolTip="More">
-                    <FontIcon FontSize="14" Glyph="&#xE712;" />
+                <Button Style="{StaticResource RlGhostIconButtonStyle}" AutomationProperties.Name="More queue actions" ToolTipService.ToolTip="More queue actions">
+                    <FontIcon FontSize="16" Glyph="&#xE712;" />
                     <Button.Flyout>
                         <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                            <MenuFlyoutItem Text="Clear completed" Command="{Binding ClearCompletedCommand}" />
+                            <!-- The command clears both, as neither has anything left to do. -->
+                            <MenuFlyoutItem Text="Clear completed and cancelled" Command="{Binding ClearCompletedCommand}" />
                             <MenuFlyoutItem Text="Clear failed" Command="{Binding ClearFailedCommand}" />
                         </MenuFlyout>
                     </Button.Flyout>
@@ -116,146 +83,177 @@
             </StackPanel>
 
             <!-- The table. -->
-            <Grid Grid.Row="2">
-                <Border Background="{ThemeResource RlBackgroundBrush}" BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="1">
-                    <!-- A horizontal ScrollViewer measures content with infinite width, so the
-                         table is sized to the viewport in code; it only scrolls below MinWidth. -->
-                    <ScrollViewer x:Name="TableScroller" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" SizeChanged="TableScroller_SizeChanged">
-                        <Grid x:Name="TableGrid" MinWidth="880">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="38" />
-                                <RowDefinition Height="*" />
-                            </Grid.RowDefinitions>
-                            <Grid BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="0,0,0,1" ColumnSpacing="16" Padding="16,0,14,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="64" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="124" />
-                                    <ColumnDefinition Width="230" />
-                                    <ColumnDefinition Width="96" />
-                                    <ColumnDefinition Width="Auto" MinWidth="124" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource RlLabelTextStyle}" FontSize="10" Text="TITLE" />
-                                <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource RlLabelTextStyle}" FontSize="10" Text="STATUS" />
-                                <TextBlock Grid.Column="3" VerticalAlignment="Center" Style="{StaticResource RlLabelTextStyle}" FontSize="10" Text="PROGRESS" />
-                                <TextBlock Grid.Column="4" VerticalAlignment="Center" Style="{StaticResource RlLabelTextStyle}" FontSize="10" Text="FORMAT" />
-                            </Grid>
-
-                            <ListView
-                                x:Name="DownloadList"
-                                Grid.Row="1"
-                                ItemsSource="{Binding VisibleDownloads}"
-                                SelectionMode="None"
-                                IsItemClickEnabled="False"
-                                HorizontalContentAlignment="Stretch"
-                                ScrollViewer.HorizontalScrollMode="Disabled"
-                                AutomationProperties.Name="Downloads">
-                                <ListView.ItemContainerStyle>
-                                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                        <Setter Property="Padding" Value="0" />
-                                        <Setter Property="Margin" Value="0" />
-                                        <Setter Property="MinHeight" Value="0" />
-                                        <Setter Property="CornerRadius" Value="0" />
-                                    </Style>
-                                </ListView.ItemContainerStyle>
-                                <ListView.ItemTemplate>
-                                    <DataTemplate x:DataType="models:DownloadTask">
-                                        <Grid BorderBrush="{ThemeResource RlRuleSoftBrush}" BorderThickness="0,0,0,1" MinHeight="74" ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}">
-                                            <Rectangle Fill="{ThemeResource RlAccentSoftBrush}" Visibility="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToneVisibilityConverter}, ConverterParameter=Active}" />
-                                            <Grid ColumnSpacing="16" Padding="16,12,14,12">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="64" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="124" />
-                                                    <ColumnDefinition Width="230" />
-                                                    <ColumnDefinition Width="96" />
-                                                    <ColumnDefinition Width="Auto" MinWidth="124" />
-                                                </Grid.ColumnDefinitions>
-
-                                                <Border Width="64" Height="36" VerticalAlignment="Center" Background="{ThemeResource RlRaisedBrush}" BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="1">
-                                                    <Image Source="{Binding ThumbnailUrl, Converter={StaticResource NullableImageSourceConverter}}" Stretch="UniformToFill" />
-                                                </Border>
-
-                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="5">
-                                                    <TextBlock Text="{x:Bind Title, Mode=OneWay}" FontSize="15" FontWeight="Bold" TextTrimming="CharacterEllipsis" MaxLines="1" Foreground="{ThemeResource RlTextBrush}" />
-                                                    <TextBlock Style="{StaticResource RlMonoTextStyle}" FontSize="11" Foreground="{ThemeResource RlTextMutedBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" Text="{x:Bind SourceLine, Mode=OneWay}" />
-                                                </StackPanel>
-
-                                                <Grid Grid.Column="2" VerticalAlignment="Center">
-                                                    <Border Style="{StaticResource TagBorderStyle}" Background="{ThemeResource RlAccentFillBrush}" BorderBrush="{ThemeResource RlAccentLineBrush}" Visibility="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToneVisibilityConverter}, ConverterParameter=Active}">
-                                                        <TextBlock Style="{StaticResource TagTextStyle}" Foreground="{ThemeResource RlAccentInkBrush}" Text="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToLabelConverter}}" />
-                                                    </Border>
-                                                    <Border Style="{StaticResource TagBorderStyle}" BorderBrush="{ThemeResource RlTextBrush}" Visibility="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToneVisibilityConverter}, ConverterParameter=Complete}">
-                                                        <TextBlock Style="{StaticResource TagTextStyle}" Foreground="{ThemeResource RlTextBrush}" Text="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToLabelConverter}}" />
-                                                    </Border>
-                                                    <Border Style="{StaticResource TagBorderStyle}" Background="{ThemeResource RlInverseBrush}" BorderBrush="{ThemeResource RlInverseBrush}" Visibility="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToneVisibilityConverter}, ConverterParameter=Failed}">
-                                                        <TextBlock Style="{StaticResource TagTextStyle}" Foreground="{ThemeResource RlOnInverseBrush}" Text="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToLabelConverter}}" />
-                                                    </Border>
-                                                    <Border Style="{StaticResource TagBorderStyle}" BorderBrush="{ThemeResource RlRuleStrongBrush}" Visibility="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToneVisibilityConverter}, ConverterParameter=Idle}">
-                                                        <TextBlock Style="{StaticResource TagTextStyle}" Foreground="{ThemeResource RlTextSecondaryBrush}" Text="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToLabelConverter}}" />
-                                                    </Border>
-                                                </Grid>
-
-                                                <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="7">
-                                                    <controls:TickBar
-                                                        Height="14"
-                                                        TickCount="32"
-                                                        Value="{x:Bind ProgressPercent, Mode=OneWay}"
-                                                        Tone="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToToneConverter}}"
-                                                        ActiveBrush="{ThemeResource RlAccentLineBrush}"
-                                                        CompleteBrush="{ThemeResource RlTextBrush}"
-                                                        IdleBrush="{ThemeResource RlRuleStrongBrush}"
-                                                        TrackBrush="{ThemeResource RlTickOffBrush}" />
-                                                    <TextBlock Style="{StaticResource RlMonoTextStyle}" FontSize="11" Text="{x:Bind StatusSummary, Mode=OneWay}" />
-                                                </StackPanel>
-
-                                                <TextBlock Grid.Column="4" VerticalAlignment="Center" Style="{StaticResource RlMonoTextStyle}" Text="{x:Bind FormatSummary}" />
-
-                                                <StackPanel Grid.Column="5" VerticalAlignment="Center" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="4">
-                                                    <Button Style="{StaticResource RlIconButtonStyle}" ToolTipService.ToolTip="View terminal" AutomationProperties.Name="View terminal" Tag="{x:Bind}" Click="ViewTerminal_Click">
-                                                        <FontIcon FontSize="13" Glyph="&#xE756;" />
-                                                    </Button>
-                                                    <Button Style="{StaticResource RlIconButtonStyle}" ToolTipService.ToolTip="Stop" AutomationProperties.Name="Stop download" Tag="{x:Bind}" Click="Stop_Click" Visibility="{x:Bind CanStop, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                                        <FontIcon FontSize="12" Glyph="&#xE71A;" />
-                                                    </Button>
-                                                    <Button Style="{StaticResource RlIconAccentButtonStyle}" ToolTipService.ToolTip="Retry" AutomationProperties.Name="Retry download" Tag="{x:Bind}" Click="Retry_Click" Visibility="{x:Bind CanRetry, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                                        <FontIcon FontSize="13" Glyph="&#xE72C;" />
-                                                    </Button>
-                                                    <Button Style="{StaticResource RlIconButtonStyle}" ToolTipService.ToolTip="More actions" AutomationProperties.Name="More download actions" Tag="{x:Bind}" Click="More_Click">
-                                                        <FontIcon FontSize="13" Glyph="&#xE712;" />
-                                                    </Button>
-                                                </StackPanel>
-                                            </Grid>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ListView.ItemTemplate>
-                            </ListView>
-
-                            <StackPanel
-                                Grid.Row="1"
-                                Margin="24,64"
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                Spacing="12"
-                                Visibility="{Binding HasVisibleDownloads, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
-                                <TextBlock HorizontalAlignment="Center" Style="{StaticResource RlTitleTextStyle}" FontWeight="Black" Text="{Binding EmptyTitle, Converter={StaticResource UppercaseConverter}}" />
-                                <TextBlock HorizontalAlignment="Center" TextAlignment="Center" Style="{StaticResource RlMonoTextStyle}" Foreground="{ThemeResource RlTextMutedBrush}" Text="{Binding EmptyDescription}" />
-                                <Button HorizontalAlignment="Center" Margin="0,8,0,0" Style="{StaticResource RlToolbarAccentButtonStyle}" Command="{Binding AddDownloadCommand}">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <FontIcon FontSize="13" Glyph="&#xE710;" />
-                                        <TextBlock Text="ADD DOWNLOAD" />
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
+            <Border
+                Grid.Row="2"
+                Background="{ThemeResource RlRaisedBrush}"
+                BorderBrush="{ThemeResource RlRuleBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource RlMediumCornerRadius}">
+                <!-- A horizontal ScrollViewer measures content with infinite width, so the
+                     table is sized to the viewport in code; it only scrolls below MinWidth.
+                     The compact layout lowers MinWidth and drops columns (DownloadTableColumns). -->
+                <ScrollViewer x:Name="TableScroller" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" SizeChanged="TableScroller_SizeChanged">
+                    <Grid x:Name="TableGrid" MinWidth="{Binding MinimumTableWidth, Source={StaticResource TableColumns}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <Grid
+                            MinHeight="40"
+                            Padding="16,0"
+                            BorderBrush="{ThemeResource RlRuleBrush}"
+                            BorderThickness="0,0,0,1"
+                            Visibility="{Binding HasVisibleDownloads, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="{Binding Thumbnail, Source={StaticResource TableColumns}}" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="{Binding Status, Source={StaticResource TableColumns}}" />
+                                <ColumnDefinition Width="{Binding Actions, Source={StaticResource TableColumns}}" />
+                            </Grid.ColumnDefinitions>
+                            <!-- Starts at the thumbnail, the left edge of the rows. -->
+                            <TextBlock Grid.ColumnSpan="2" VerticalAlignment="Center" Style="{StaticResource RlMetadataTextStyle}" Text="Title" />
+                            <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource RlMetadataTextStyle}" Text="Status" />
                         </Grid>
-                    </ScrollViewer>
-                </Border>
-                <Border Style="{StaticResource BracketStyle}" Margin="-5,-5,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" BorderThickness="2,2,0,0" />
-                <Border Style="{StaticResource BracketStyle}" Margin="0,-5,-5,0" HorizontalAlignment="Right" VerticalAlignment="Top" BorderThickness="0,2,2,0" />
-                <Border Style="{StaticResource BracketStyle}" Margin="-5,0,0,-5" HorizontalAlignment="Left" VerticalAlignment="Bottom" BorderThickness="2,0,0,2" />
-                <Border Style="{StaticResource BracketStyle}" Margin="0,0,-5,-5" HorizontalAlignment="Right" VerticalAlignment="Bottom" BorderThickness="0,0,2,2" />
-            </Grid>
+
+                        <ListView
+                            x:Name="DownloadList"
+                            Grid.Row="1"
+                            ItemsSource="{Binding VisibleDownloads}"
+                            SelectionMode="None"
+                            IsItemClickEnabled="False"
+                            HorizontalContentAlignment="Stretch"
+                            ScrollViewer.HorizontalScrollMode="Disabled"
+                            AutomationProperties.Name="Downloads">
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="Padding" Value="0" />
+                                    <Setter Property="Margin" Value="0" />
+                                    <Setter Property="MinHeight" Value="0" />
+                                    <Setter Property="CornerRadius" Value="0" />
+                                </Style>
+                            </ListView.ItemContainerStyle>
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="models:DownloadTask">
+                                    <Grid
+                                        MinHeight="72"
+                                        Padding="16,12"
+                                        BorderBrush="{ThemeResource RlRuleBrush}"
+                                        BorderThickness="0,0,0,1"
+                                        AutomationProperties.Name="{x:Bind views:DownloadRowText.RowName(Title, State), Mode=OneWay}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="{Binding Thumbnail, Source={StaticResource TableColumns}}" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="{Binding Status, Source={StaticResource TableColumns}}" />
+                                            <ColumnDefinition Width="{Binding Actions, Source={StaticResource TableColumns}}" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Border
+                                            Width="80"
+                                            Height="45"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Center"
+                                            Background="{ThemeResource RlSelectedBrush}"
+                                            CornerRadius="{StaticResource RlSmallCornerRadius}"
+                                            Visibility="{Binding ThumbnailVisibility, Source={StaticResource TableColumns}}">
+                                            <Grid>
+                                                <FontIcon FontSize="20" Foreground="{ThemeResource RlTextMutedBrush}" Glyph="{x:Bind views:DownloadRowText.MediaGlyph(Request)}" AutomationProperties.AccessibilityView="Raw" />
+                                                <Image Source="{Binding ThumbnailUrl, Converter={StaticResource NullableImageSourceConverter}}" Stretch="UniformToFill" />
+                                                <Image Source="{x:Bind ThumbnailImage, Mode=OneWay, Converter={StaticResource PreviewImageConverter}}" Stretch="UniformToFill" />
+                                            </Grid>
+                                        </Border>
+
+                                        <StackPanel Grid.Column="1" Margin="0,0,24,0" VerticalAlignment="Center" Spacing="4">
+                                            <TextBlock Style="{StaticResource RlTableTextStyle}" FontWeight="SemiBold" MaxLines="1" Text="{x:Bind Title, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}" />
+                                            <TextBlock Style="{StaticResource RlMetadataTextStyle}" MaxLines="1" Text="{x:Bind views:DownloadRowText.Origin(FormatSummary, SiteHost)}" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2" Margin="0,0,16,0" VerticalAlignment="Center" Spacing="4">
+                                            <Grid ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <!-- One icon per tone, so that each follows the theme. The label says the same in words. -->
+                                                <Grid VerticalAlignment="Center">
+                                                    <FontIcon Style="{StaticResource StatusIconStyle}" Foreground="{ThemeResource RlTextBrush}" Glyph="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToGlyphConverter}}" Visibility="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToneVisibilityConverter}, ConverterParameter=Active}" />
+                                                    <FontIcon Style="{StaticResource StatusIconStyle}" Foreground="{ThemeResource RlSuccessBrush}" Glyph="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToGlyphConverter}}" Visibility="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToneVisibilityConverter}, ConverterParameter=Complete}" />
+                                                    <FontIcon Style="{StaticResource StatusIconStyle}" Foreground="{ThemeResource RlDangerBrush}" Glyph="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToGlyphConverter}}" Visibility="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToneVisibilityConverter}, ConverterParameter=Failed}" />
+                                                    <FontIcon Style="{StaticResource StatusIconStyle}" Foreground="{ThemeResource RlTextMutedBrush}" Glyph="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToGlyphConverter}}" Visibility="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToneVisibilityConverter}, ConverterParameter=Idle}" />
+                                                </Grid>
+                                                <TextBlock Grid.Column="1" Style="{StaticResource RlTableTextStyle}" Text="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToLabelConverter}}" />
+                                                <TextBlock Grid.Column="2" Style="{StaticResource RlTableTextStyle}" Text="{x:Bind views:DownloadRowText.Percent(State, IsProgressIndeterminate, ProgressPercent), Mode=OneWay}" />
+                                            </Grid>
+                                            <ProgressBar
+                                                Height="4"
+                                                MinHeight="4"
+                                                CornerRadius="2"
+                                                Foreground="{ThemeResource RlTextBrush}"
+                                                Background="{ThemeResource RlProgressTrackBrush}"
+                                                IsIndeterminate="{x:Bind ShowsIndeterminateProgress, Mode=OneWay}"
+                                                Value="{x:Bind ProgressPercent, Mode=OneWay}"
+                                                Visibility="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToneVisibilityConverter}, ConverterParameter=Active}"
+                                                AutomationProperties.Name="Download progress" />
+                                            <TextBlock
+                                                Style="{StaticResource RlMetadataTextStyle}"
+                                                MaxLines="1"
+                                                Text="{x:Bind views:DownloadRowText.Detail(State, CurrentOperation, StatusText, DownloadSpeed, Eta), Mode=OneWay}"
+                                                Visibility="{x:Bind views:DownloadRowText.ShowsDetail(State, StatusText), Mode=OneWay}" />
+                                            <TextBlock
+                                                Style="{StaticResource RlMetadataTextStyle}"
+                                                Foreground="{ThemeResource RlTextSecondaryBrush}"
+                                                MaxLines="2"
+                                                TextWrapping="Wrap"
+                                                Text="{x:Bind views:DownloadRowText.Error(ErrorMessage), Mode=OneWay}"
+                                                ToolTipService.ToolTip="{x:Bind views:DownloadRowText.Error(ErrorMessage), Mode=OneWay}"
+                                                Visibility="{x:Bind State, Mode=OneWay, Converter={StaticResource DownloadStateToneVisibilityConverter}, ConverterParameter=Failed}" />
+                                        </StackPanel>
+
+                                        <!-- The first button changes with the state; the other two keep their place. -->
+                                        <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="4">
+                                            <Button Style="{StaticResource RlGhostIconButtonStyle}" ToolTipService.ToolTip="Stop" AutomationProperties.Name="Stop download" Tag="{x:Bind}" Click="Stop_Click" Visibility="{x:Bind CanStop, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                <FontIcon FontSize="16" Glyph="&#xE71A;" />
+                                            </Button>
+                                            <Button Style="{StaticResource RlGhostIconButtonStyle}" ToolTipService.ToolTip="Retry" AutomationProperties.Name="Retry download" Tag="{x:Bind}" Click="Retry_Click" Visibility="{x:Bind CanRetry, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                <FontIcon FontSize="16" Glyph="&#xE72C;" />
+                                            </Button>
+                                            <Button Style="{StaticResource RlGhostIconButtonStyle}" ToolTipService.ToolTip="View log" AutomationProperties.Name="View log" Tag="{x:Bind}" Click="ViewTerminal_Click">
+                                                <FontIcon FontSize="16" Glyph="&#xE756;" />
+                                            </Button>
+                                            <Button Style="{StaticResource RlGhostIconButtonStyle}" ToolTipService.ToolTip="More actions" AutomationProperties.Name="More download actions" Tag="{x:Bind}" Click="More_Click">
+                                                <FontIcon FontSize="16" Glyph="&#xE712;" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+
+                        <!-- Add download is already on the page, so this only says what belongs here. -->
+                        <StackPanel
+                            Grid.Row="1"
+                            MaxWidth="440"
+                            Margin="24"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Spacing="8"
+                            Visibility="{Binding HasVisibleDownloads, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                            <FontIcon Margin="0,0,0,8" FontSize="24" Foreground="{ThemeResource RlTextMutedBrush}" Glyph="&#xE896;" AutomationProperties.AccessibilityView="Raw" />
+                            <TextBlock HorizontalAlignment="Center" TextAlignment="Center" Style="{StaticResource RlHeadingTextStyle}" Text="{Binding EmptyTitle}" />
+                            <TextBlock HorizontalAlignment="Center" TextAlignment="Center" Style="{StaticResource RlTableTextStyle}" Foreground="{ThemeResource RlTextSecondaryBrush}" TextWrapping="Wrap" Text="{Binding EmptyDescription}" />
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                TextAlignment="Center"
+                                Style="{StaticResource RlTableTextStyle}"
+                                Foreground="{ThemeResource RlTextMutedBrush}"
+                                TextWrapping="Wrap"
+                                Text="You can also drag a link here, or copy one and press Ctrl+V."
+                                Visibility="{x:Bind views:DownloadRowText.ShowsAddHint(ViewModel.SelectedFilter), Mode=OneWay}" />
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+            </Border>
         </Grid>
     </Grid>
 </Page>

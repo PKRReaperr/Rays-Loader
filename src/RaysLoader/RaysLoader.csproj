@@ -7,6 +7,7 @@
     <AssemblyName>RaysLoader</AssemblyName>
     <PublicRelease Condition="'$(PublicRelease)' == ''">false</PublicRelease>
     <DefineConstants Condition="'$(PublicRelease)' != 'true'">$(DefineConstants);RAYSLOADER_DEV</DefineConstants>
+    <DefineConstants Condition="'$(PublicRelease)' != 'true' and '$(TestBuild)' == 'true'">$(DefineConstants);RAYSLOADER_TEST</DefineConstants>
     <Product Condition="'$(PublicRelease)' == 'true'">Ray's Loader</Product>
     <Product Condition="'$(PublicRelease)' != 'true'">Ray's Loader DEV</Product>
     <Description>Ray's Loader is a modern Windows 11 media downloader powered by yt-dlp.</Description>
@@ -30,9 +31,13 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.WindowsAppSDK" />
   </ItemGroup>
-  <ItemGroup Condition="'$(PublicRelease)' == 'true'">
-    <Page Remove="Views\DevSettingsPage.xaml" />
-    <Compile Remove="Views\DevSettingsPage.xaml.cs" />
+  <!-- The invented update for looking at the update window. No other edition contains it. -->
+  <ItemGroup Condition="'$(PublicRelease)' == 'true' or '$(TestBuild)' != 'true'">
+    <Compile Remove="Preview\**\*.cs" />
+  </ItemGroup>
+  <!-- scripts\build-dev-installer.ps1 stamps the DEV build version that in-app DEV updates compare against. -->
+  <ItemGroup Condition="'$(PublicRelease)' != 'true' and '$(DevBuildVersion)' != ''">
+    <AssemblyMetadata Include="DevBuildVersion" Value="$(DevBuildVersion)" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="Assets\RaysLoader.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

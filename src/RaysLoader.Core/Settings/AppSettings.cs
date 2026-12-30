@@ -60,10 +60,15 @@ public sealed partial class AppSettings : ObservableObject
     [ObservableProperty] private bool confirmBeforeStoppingAll = true;
     [ObservableProperty] private bool rememberWindowPlacement = true;
     [ObservableProperty] private bool startMinimized;
+    [ObservableProperty] private bool keepRunningInTray;
     [ObservableProperty] private bool showCompletionNotifications = true;
     [ObservableProperty] private bool automaticallyCheckForUpdates = true;
+    [ObservableProperty] private string snoozedUpdateVersion = string.Empty;
+    [ObservableProperty] private DateTimeOffset? snoozedUpdateUntil;
+    [ObservableProperty] private string whatsNewVersion = string.Empty;
     [ObservableProperty] private bool automaticallyUpdateYtDlp = true;
     [ObservableProperty] private YtDlpUpdateChannel ytDlpUpdateChannel = YtDlpUpdateChannel.Nightly;
+    [ObservableProperty] private bool automaticallyUpdateGalleryDl = true;
     [ObservableProperty] private string defaultVideoQuality = "best";
     [ObservableProperty] private string defaultContainer = "mp4";
     [ObservableProperty] private string defaultAudioFormat = "mp3";

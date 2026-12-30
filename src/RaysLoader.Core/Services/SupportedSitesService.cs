@@ -28,7 +28,7 @@ public sealed class SupportedSitesService(
         var tools = toolLocator.Locate(settingsService.Current);
         if (!File.Exists(tools.YtDlp))
         {
-            throw new MissingToolException("yt-dlp was not found. Open Settings > Tools to select or install it.");
+            throw new MissingToolException("yt-dlp was not found. Open Settings to select or install it.");
         }
 
         var fingerprint = CreateToolFingerprint(tools.YtDlp);

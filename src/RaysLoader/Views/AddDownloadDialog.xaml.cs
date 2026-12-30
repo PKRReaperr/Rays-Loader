@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using RaysLoader.Services;
 using RaysLoader.ViewModels;
@@ -11,9 +13,13 @@ public sealed partial class AddDownloadDialog : ContentDialog
 {
     private const double PreferredContentWidth = 840;
     private const double MinimumContentWidth = 520;
-    private const double PreferredScrollHeight = 620;
-    private const double MinimumScrollHeight = 220;
+    private const double OptionWidth = 200;
+    private const int VisibleFormatOptions = 3;
+    // Below this, four toggles in one row would cut off their labels.
+    private const double SingleRowContentWidth = 680;
     private readonly IDownloadQueueService _queue;
+    private readonly Dictionary<UIElement, BunkrSourceViewModel> _shownSources = [];
+    private string _announcedSummary = string.Empty;
     private XamlRoot? _observedXamlRoot;
 
     public AddDownloadDialog(AddDownloadViewModel viewModel, IDownloadQueueService queue)
@@ -22,6 +28,8 @@ public sealed partial class AddDownloadDialog : ContentDialog
         ViewModel = viewModel;
         _queue = queue;
         DataContext = viewModel;
+        // The view model belongs to this dialog, so it does not keep it alive.
+        viewModel.PropertyChanged += ViewModel_PropertyChanged;
     }
 
     public AddDownloadViewModel ViewModel { get; }
@@ -41,7 +49,6 @@ public sealed partial class AddDownloadDialog : ContentDialog
     {
         if (_observedXamlRoot is not null) _observedXamlRoot.Changed -= XamlRoot_Changed;
         _observedXamlRoot = null;
-        ViewModel.Dispose();
     }
 
     private void XamlRoot_Changed(XamlRoot sender, XamlRootChangedEventArgs args) => UpdateResponsiveSize();
@@ -50,13 +57,94 @@ public sealed partial class AddDownloadDialog : ContentDialog
     {
         if (XamlRoot is null) return;
         var viewport = XamlRoot.Size;
-        ContentPanel.Width = Math.Clamp((viewport.Width * 0.68) - 60, MinimumContentWidth, PreferredContentWidth);
-        OptionsScrollViewer.MaxHeight = Math.Clamp(viewport.Height - 180, MinimumScrollHeight, PreferredScrollHeight);
+        // Leaves room for the dialog's own padding and a margin to the window edge.
+        ContentPanel.Width = Math.Clamp(viewport.Width - 140, MinimumContentWidth, PreferredContentWidth);
+        Layout.Width = ContentPanel.Width;
+        var hasError = !string.IsNullOrEmpty(ViewModel.ErrorMessage);
+        OptionsScrollViewer.MaxHeight = AddDownloadLayout.OptionsHeight(viewport.Height, hasError);
+        PickerHost.Height = AddDownloadLayout.PickerHeight(viewport.Height, hasError);
+        FitOptions(ContentPanel.Width);
     }
+
+    /// <summary>Keeps every format and output option inside a narrow dialog, which never scrolls sideways.</summary>
+    private void FitOptions(double contentWidth)
+    {
+        var available = contentWidth - ContentPanel.Padding.Left - ContentPanel.Padding.Right;
+        var optionWidth = Math.Min(OptionWidth, Math.Floor((available - FormatOptions.Spacing * (VisibleFormatOptions - 1)) / VisibleFormatOptions));
+        foreach (var option in FormatOptions.Children.OfType<FrameworkElement>()) option.Width = optionWidth;
+
+        var gridColumns = IncludeOptions.ColumnDefinitions.Count;
+        var perRow = contentWidth < SingleRowContentWidth ? gridColumns / 2 : gridColumns;
+        var span = gridColumns / perRow;
+        IncludeOptions.RowSpacing = perRow < gridColumns ? IncludeOptions.ColumnSpacing : 0;
+        var index = 0;
+        foreach (var option in IncludeOptions.Children.OfType<FrameworkElement>())
+        {
+            Grid.SetRow(option, index / perRow);
+            Grid.SetColumn(option, index % perRow * span);
+            Grid.SetColumnSpan(option, span);
+            index++;
+        }
+    }
+
+    // The picker takes the place of the scrolling page, so its tiles are the only thing that scrolls.
+    private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(AddDownloadViewModel.QueueSummary) && ViewModel.QueueSummary is var summary && summary != _announcedSummary)
+        {
+            _announcedSummary = summary;
+            FrameworkElementAutomationPeer.FromElement(QueueSummaryText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        }
+
+        // An error takes height above what scrolls, which then gives it back.
+        if (e.PropertyName is nameof(AddDownloadViewModel.ErrorMessage))
+        {
+            UpdateResponsiveSize();
+            return;
+        }
+
+        if (e.PropertyName is not nameof(AddDownloadViewModel.OpenAlbum)) return;
+        PickerHost.Content = ViewModel.OpenAlbum is { Picker: { } files } album ? new BunkrPicker(album, files, ViewModel.CloseAlbumCommand) : null;
+        if (PickerHost.Content is null) UrlBox.Focus(FocusState.Programmatic);
+    }
+
+    // Escape would close the dialog and lose what was selected.
+    private void Dialog_PreviewKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key is not Windows.System.VirtualKey.Escape || !ViewModel.IsChoosingFiles) return;
+        e.Handled = true;
+        ViewModel.CloseAlbumCommand.Execute(null);
+    }
+
+    // Only a row on screen shows the preview of its file.
+    private void BunkrSources_ElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
+    {
+        var source = ViewModel.BunkrSources[args.Index];
+        _shownSources[args.Element] = source;
+        source.Show();
+    }
+
+    private void BunkrSources_ElementClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)
+    {
+        if (_shownSources.Remove(args.Element, out var source)) source.Hide();
+    }
+
+    private void QuickDownload_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not BunkrSourceViewModel album) return;
+        if (!ViewModel.QuickDownload(album, _queue)) return;
+        _ = SaveOutputPreferenceAsync();
+        // The downloads list reads the album. Other links that are not added yet would be lost.
+        if (!ViewModel.HasOtherWork) Hide();
+    }
+
+    private void ChooseFiles_Click(object sender, RoutedEventArgs e) => ViewModel.ChooseFilesCommand.Execute((sender as FrameworkElement)?.Tag as BunkrSourceViewModel);
+
+    private void RemoveSource_Click(object sender, RoutedEventArgs e) => ViewModel.RemoveSourceCommand.Execute((sender as FrameworkElement)?.Tag as BunkrSourceViewModel);
 
     private async void RetryPreview_Click(object sender, RoutedEventArgs e)
     {
-        await ViewModel.AnalyzeCommand.ExecuteAsync(null);
+        await ViewModel.RetryPreviewsCommand.ExecuteAsync(null);
     }
 
     // Primary (accent, Enter) adds and starts; secondary only queues.
@@ -66,11 +154,11 @@ public sealed partial class AddDownloadDialog : ContentDialog
     private void SecondaryButton_Click(ContentDialog sender, ContentDialogButtonClickEventArgs args)
         => AddRequests(args, startQueue: false);
 
-    // DefaultButton is None because a default button swaps in the stock accent style,
-    // so Enter is handled here: it adds and starts, like the primary button.
+    // DefaultButton is None because in the picker, Enter belongs to the search box and the
+    // tiles. Everywhere else it adds and starts, like the primary button.
     private void Dialog_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
-        if (e.Key is not Windows.System.VirtualKey.Enter || !ViewModel.CanQueue) return;
+        if (e.Key is not Windows.System.VirtualKey.Enter || !ViewModel.CanQueue || ViewModel.IsChoosingFiles) return;
         if (e.OriginalSource is TextBox { AcceptsReturn: true } or ComboBox or Microsoft.UI.Xaml.Controls.Primitives.ButtonBase) return;
         e.Handled = true;
         if (TryAddRequests(startQueue: true)) Hide();
@@ -83,24 +171,9 @@ public sealed partial class AddDownloadDialog : ContentDialog
 
     private bool TryAddRequests(bool startQueue)
     {
-        try
-        {
-            var requests = ViewModel.CreateRequests();
-            foreach (var request in requests)
-            {
-                var preview = ViewModel.FindPreview(request.Url);
-                var task = _queue.Enqueue(request, preview?.Title, startImmediately: false);
-                if (preview is not null) task.ThumbnailUrl = preview.ThumbnailUrl;
-            }
-            if (startQueue) _queue.StartQueued();
-            _ = SaveOutputPreferenceAsync();
-            return true;
-        }
-        catch (Exception exception) when (exception is FormatException or ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
-        {
-            ViewModel.ErrorMessage = exception.Message;
-            return false;
-        }
+        if (!ViewModel.TryAddToQueue(_queue, startQueue)) return false;
+        _ = SaveOutputPreferenceAsync();
+        return true;
     }
 
     // The downloads are already queued, so a failed preference save must not undo them.

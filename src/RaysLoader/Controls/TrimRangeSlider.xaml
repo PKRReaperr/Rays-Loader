@@ -5,6 +5,35 @@
     xmlns:primitives="using:Microsoft.UI.Xaml.Controls.Primitives"
     MinWidth="240"
     Height="62">
+    <UserControl.Resources>
+        <ControlTemplate x:Key="HandleTemplate" TargetType="primitives:Thumb">
+            <Grid
+                Background="{ThemeResource RlAccentFillBrush}"
+                BorderBrush="{ThemeResource RlAccentLineBrush}"
+                BorderThickness="1"
+                CornerRadius="6">
+                <Border x:Name="Shade" Background="{ThemeResource RlAccentInkBrush}" Opacity="0" />
+                <Rectangle Width="2" Height="18" RadiusX="1" RadiusY="1" Fill="{ThemeResource RlAccentInkBrush}" />
+                <VisualStateManager.VisualStateGroups>
+                    <VisualStateGroup x:Name="CommonStates">
+                        <VisualState x:Name="Normal" />
+                        <VisualState x:Name="PointerOver">
+                            <VisualState.Setters>
+                                <Setter Target="Shade.Opacity" Value="0.12" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState x:Name="Pressed">
+                            <VisualState.Setters>
+                                <Setter Target="Shade.Opacity" Value="0.24" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState x:Name="Disabled" />
+                    </VisualStateGroup>
+                </VisualStateManager.VisualStateGroups>
+            </Grid>
+        </ControlTemplate>
+    </UserControl.Resources>
+
     <Canvas
         x:Name="TimelineCanvas"
         Height="62"
@@ -13,66 +42,41 @@
         <Border
             x:Name="Track"
             Height="34"
-
             Background="{ThemeResource RlSurfaceBrush}"
             BorderBrush="{ThemeResource RlRuleStrongBrush}"
-            BorderThickness="1" />
-        <Border
-            x:Name="BeforeSelection"
-            Height="32"
-            Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
-            Opacity="0.72" />
-        <Border
-            x:Name="AfterSelection"
-            Height="32"
-            Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
-            Opacity="0.72" />
+            BorderThickness="1"
+            CornerRadius="6" />
         <Border
             x:Name="Selection"
             Height="38"
+            Background="{ThemeResource RlAccentSoftBrush}"
+            BorderBrush="{ThemeResource RlAccentLineBrush}"
+            BorderThickness="0,2" />
 
-            Background="{ThemeResource RlAccentFillBrush}"
-            BorderBrush="{ThemeResource RlAccentFillBrush}"
-            BorderThickness="2"
-            Opacity="0.28" />
-
+        <!-- The stock thumb is no tab stop, but both handles move with the arrow keys. -->
         <primitives:Thumb
             x:Name="StartThumb"
             Width="18"
             Height="52"
+            IsTabStop="True"
+            UseSystemFocusVisuals="True"
+            FocusVisualMargin="-3"
+            Template="{StaticResource HandleTemplate}"
             AutomationProperties.Name="Clip start handle"
+            AutomationProperties.HelpText="Use the left and right arrow keys to move the start of the clip"
             DragDelta="StartThumb_DragDelta"
-            KeyDown="StartThumb_KeyDown">
-            <primitives:Thumb.Template>
-                <ControlTemplate TargetType="primitives:Thumb">
-                    <Border
-                        Background="{ThemeResource RlAccentFillBrush}"
-                        BorderBrush="{ThemeResource RlAccentLineBrush}"
-                        BorderThickness="1"
->
-                        <Rectangle Width="2" Height="18" Fill="{ThemeResource RlAccentInkBrush}" />
-                    </Border>
-                </ControlTemplate>
-            </primitives:Thumb.Template>
-        </primitives:Thumb>
+            KeyDown="StartThumb_KeyDown" />
         <primitives:Thumb
             x:Name="EndThumb"
             Width="18"
             Height="52"
+            IsTabStop="True"
+            UseSystemFocusVisuals="True"
+            FocusVisualMargin="-3"
+            Template="{StaticResource HandleTemplate}"
             AutomationProperties.Name="Clip end handle"
+            AutomationProperties.HelpText="Use the left and right arrow keys to move the end of the clip"
             DragDelta="EndThumb_DragDelta"
-            KeyDown="EndThumb_KeyDown">
-            <primitives:Thumb.Template>
-                <ControlTemplate TargetType="primitives:Thumb">
-                    <Border
-                        Background="{ThemeResource RlAccentFillBrush}"
-                        BorderBrush="{ThemeResource RlAccentLineBrush}"
-                        BorderThickness="1"
->
-                        <Rectangle Width="2" Height="18" Fill="{ThemeResource RlAccentInkBrush}" />
-                    </Border>
-                </ControlTemplate>
-            </primitives:Thumb.Template>
-        </primitives:Thumb>
+            KeyDown="EndThumb_KeyDown" />
     </Canvas>
 </UserControl>

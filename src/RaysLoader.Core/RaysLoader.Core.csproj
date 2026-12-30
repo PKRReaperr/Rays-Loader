@@ -8,6 +8,10 @@
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
   </ItemGroup>
+  <!-- Corrected Bunkr extractors for gallery-dl. The projects that reference this one get the file too. -->
+  <ItemGroup>
+    <Content Include="GalleryDl\raysbunkr.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RaysLoader.Tests" />
     <AssemblyMetadata Include="AuthenticodePublisherThumbprint" Value="$(AuthenticodePublisherThumbprint)" Condition="'$(AuthenticodePublisherThumbprint)' != ''" />

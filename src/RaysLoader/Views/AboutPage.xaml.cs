@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
+using RaysLoader.Theming;
 
 namespace RaysLoader.Views;
 
@@ -11,11 +12,14 @@ public sealed partial class AboutPage : Page
         InitializeComponent();
         AboutLogo.Source = new BitmapImage(new Uri(AppIdentity.LogoUri));
         AboutNameText.Text = AppIdentity.DisplayName;
-        AboutDescriptionText.Text = $"{AppIdentity.DisplayName} is a modern Windows 11 media downloader powered by yt-dlp.";
+        AboutDescriptionText.Text = $"{AppIdentity.DisplayName} downloads videos, images and audio on Windows 11.";
     }
 
     public string VersionText => $"Version {RaysLoader.Services.ReleaseVersion.FromAssemblyVersion(
         typeof(AboutPage).Assembly.GetName().Version ?? throw new InvalidOperationException("The application version is unavailable."))}";
+
+    private void Page_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        ContentPanel.Padding = new Thickness(AdaptiveLayout.IsCompact(XamlRoot) ? 24 : 32);
 
     private void OpenProjectFolder_Click(object sender, RoutedEventArgs e)
     {

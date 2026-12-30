@@ -12,12 +12,18 @@ public sealed partial class TrimRangeSlider : UserControl
     private const double TrackTop = 14;
     private const double SelectionTop = 12;
     private const double ThumbTop = 5;
+    private const double DisabledOpacity = 0.38;
     private bool _updatingValues;
 
     public TrimRangeSlider()
     {
         InitializeComponent();
-        Loaded += (_, _) => UpdateVisuals();
+        Loaded += (_, _) =>
+        {
+            UpdateVisuals();
+            UpdateEnabledLook();
+        };
+        IsEnabledChanged += (_, _) => UpdateEnabledLook();
     }
 
     public static readonly DependencyProperty MinimumProperty = DependencyProperty.Register(
@@ -85,6 +91,9 @@ public sealed partial class TrimRangeSlider : UserControl
 
     private void TimelineCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateVisuals();
 
+    // The track and the selection are not controls, so they have no disabled state of their own.
+    private void UpdateEnabledLook() => TimelineCanvas.Opacity = IsEnabled ? 1 : DisabledOpacity;
+
     private void UpdateVisuals()
     {
         if (TimelineCanvas is null || TimelineCanvas.ActualWidth <= HandleWidth) return;
@@ -96,14 +105,6 @@ public sealed partial class TrimRangeSlider : UserControl
         Canvas.SetLeft(Track, trackStart);
         Canvas.SetTop(Track, TrackTop);
         Track.Width = trackWidth;
-
-        Canvas.SetLeft(BeforeSelection, trackStart);
-        Canvas.SetTop(BeforeSelection, TrackTop + 1);
-        BeforeSelection.Width = Math.Max(0, startCenter - trackStart);
-
-        Canvas.SetLeft(AfterSelection, endCenter);
-        Canvas.SetTop(AfterSelection, TrackTop + 1);
-        AfterSelection.Width = Math.Max(0, trackStart + trackWidth - endCenter);
 
         Canvas.SetLeft(Selection, startCenter);
         Canvas.SetTop(Selection, SelectionTop);

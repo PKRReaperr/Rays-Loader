@@ -2,64 +2,87 @@
     x:Class="RaysLoader.Views.AboutPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:RaysLoader.Controls">
+    SizeChanged="Page_SizeChanged">
     <Grid Background="{ThemeResource RlBackgroundBrush}">
-        <controls:BlueprintGrid LineBrush="{ThemeResource RlGridLineBrush}" CellSize="48" />
         <ScrollViewer>
-            <StackPanel MaxWidth="860" HorizontalAlignment="Left" Padding="36,30,36,32" Spacing="22">
-                <Grid ColumnSpacing="20">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Border Width="96" Height="96" VerticalAlignment="Bottom" Background="{ThemeResource RlSurfaceBrush}" BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="1">
-                        <Image x:Name="AboutLogo" Width="72" Height="72" />
-                    </Border>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Bottom" Spacing="10">
-                        <TextBlock Style="{StaticResource RlLabelTextStyle}" Foreground="{ThemeResource RlAccentTextBrush}" Text="{x:Bind VersionText}" />
-                        <TextBlock x:Name="AboutNameText" Style="{StaticResource RlDisplayTextStyle}" FontSize="48" LineHeight="46" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+            <StackPanel x:Name="ContentPanel" MaxWidth="864" HorizontalAlignment="Left" Padding="32" Spacing="24">
+                <StackPanel Spacing="16">
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Image x:Name="AboutLogo" Width="64" Height="64" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                            <TextBlock x:Name="AboutNameText" Style="{StaticResource RlDisplayTextStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+                            <TextBlock Style="{StaticResource RlCaptionTextStyle}" Text="{x:Bind VersionText}" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock x:Name="AboutDescriptionText" Style="{StaticResource RlBodyTextStyle}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Style="{StaticResource RlBoxButtonStyle}" Click="SupportedSites_Click" AutomationProperties.Name="Supported sites">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon FontSize="16" Glyph="&#xE774;" />
+                                <TextBlock Text="Supported sites" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource RlBoxButtonStyle}" Click="OpenProjectFolder_Click" AutomationProperties.Name="Open project folder">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon FontSize="16" Glyph="&#xE8B7;" />
+                                <TextBlock Text="Open project folder" />
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
-                </Grid>
+                </StackPanel>
 
                 <Border Style="{StaticResource RlPanelStyle}">
-                    <StackPanel Spacing="12">
-                        <TextBlock x:Name="AboutDescriptionText" Style="{StaticResource RlBodyTextStyle}" FontSize="16" Foreground="{ThemeResource RlTextBrush}" />
-                        <Grid ColumnSpacing="24" RowSpacing="8">
+                    <StackPanel Spacing="16">
+                        <Grid ColumnSpacing="16" RowSpacing="8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="120" />
+                                <ColumnDefinition Width="Auto" MinWidth="96" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <TextBlock Style="{StaticResource RlLabelTextStyle}" Text="PUBLISHER" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Style="{StaticResource RlMonoTextStyle}" Text="Rayware Inc." />
-                            <TextBlock Grid.Row="1" Style="{StaticResource RlLabelTextStyle}" Text="ENGINE" VerticalAlignment="Center" />
-                            <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource RlMonoTextStyle}" Text="Powered by yt-dlp and FFmpeg" />
+                            <TextBlock Style="{StaticResource RlCaptionTextStyle}" Text="Publisher" />
+                            <TextBlock Grid.Column="1" Style="{StaticResource RlCaptionTextStyle}" Foreground="{ThemeResource RlTextBrush}" Text="Rayware Inc." />
+                            <TextBlock Grid.Row="1" Style="{StaticResource RlCaptionTextStyle}" Text="Engines" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource RlCaptionTextStyle}" Foreground="{ThemeResource RlTextBrush}" Text="yt-dlp, gallery-dl and FFmpeg" />
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource RlRuleBrush}" />
+
+                        <!-- The negative margin lines the link text up with the headings and keeps the full hover and focus area. -->
+                        <Grid ColumnSpacing="24">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="4">
+                                <TextBlock Style="{StaticResource RlSectionTitleTextStyle}" Text="Project and feedback" AutomationProperties.HeadingLevel="Level2" />
+                                <HyperlinkButton Margin="-12,0,0,0" Padding="12,6" Content="GitHub repository" NavigateUri="https://github.com/PKRReaperr/Rays-Loader" />
+                                <HyperlinkButton Margin="-12,0,0,0" Padding="12,6" Content="Send feedback" NavigateUri="https://github.com/PKRReaperr/Rays-Loader/issues/new/choose" />
+                                <TextBlock Style="{StaticResource RlCaptionTextStyle}" Text="Bug reports and feature suggestions are reviewed through the public GitHub issue tracker." />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="4">
+                                <TextBlock Style="{StaticResource RlSectionTitleTextStyle}" Text="Download tools" AutomationProperties.HeadingLevel="Level2" />
+                                <HyperlinkButton Margin="-12,0,0,0" Padding="12,6" Content="yt-dlp project" NavigateUri="https://github.com/yt-dlp/yt-dlp" />
+                                <HyperlinkButton Margin="-12,0,0,0" Padding="12,6" Content="gallery-dl project" NavigateUri="https://codeberg.org/mikf/gallery-dl" />
+                                <HyperlinkButton Margin="-12,0,0,0" Padding="12,6" Content="FFmpeg project" NavigateUri="https://ffmpeg.org/" />
+                            </StackPanel>
                         </Grid>
                     </StackPanel>
                 </Border>
 
-                <StackPanel Spacing="10">
-                    <TextBlock Style="{StaticResource RlLabelTextStyle}" Text="LINKS" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <HyperlinkButton Content="GitHub repository" NavigateUri="https://github.com/PKRReaperr/Rays-Loader" />
-                        <HyperlinkButton Content="Send feedback" NavigateUri="https://github.com/PKRReaperr/Rays-Loader/issues/new/choose" />
-                        <HyperlinkButton Content="yt-dlp project" NavigateUri="https://github.com/yt-dlp/yt-dlp" />
-                        <HyperlinkButton Content="FFmpeg project" NavigateUri="https://ffmpeg.org/" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Style="{StaticResource RlToolbarButtonStyle}" Click="SupportedSites_Click" AutomationProperties.Name="Supported sites">SUPPORTED SITES</Button>
-                        <Button Style="{StaticResource RlToolbarButtonStyle}" Click="OpenProjectFolder_Click" AutomationProperties.Name="Open project folder">OPEN PROJECT FOLDER</Button>
-                    </StackPanel>
+                <StackPanel Spacing="8">
+                    <TextBlock Style="{StaticResource RlSectionTitleTextStyle}" Text="Legal notice" AutomationProperties.HeadingLevel="Level2" />
+                    <TextBlock Style="{StaticResource RlCaptionTextStyle}" Text="Ray's Loader is not affiliated with YouTube or any supported media website. Users are responsible for complying with applicable laws, website terms, and content rights." />
+                    <Expander Margin="0,8,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Header="Licenses and third-party notices">
+                        <TextBlock Style="{StaticResource RlCaptionTextStyle}" Text="Ray's Loader is MIT-licensed. yt-dlp source is released under The Unlicense; official PyInstaller executables include GPLv3+ components. The included FFmpeg build is GPLv3. See THIRD-PARTY-NOTICES.md in the application folder for details." />
+                    </Expander>
                 </StackPanel>
-
-                <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Header="Licenses and third-party notices">
-                    <TextBlock Style="{StaticResource RlBodyTextStyle}" Text="Ray's Loader is MIT-licensed. yt-dlp source is released under The Unlicense; official PyInstaller executables include GPLv3+ components. The included FFmpeg build is GPLv3. See THIRD-PARTY-NOTICES.md in the application folder for details." />
-                </Expander>
-                <InfoBar IsOpen="True" IsClosable="False" Severity="Informational" Title="Legal notice" Message="Ray's Loader is not affiliated with YouTube or any supported media website. Users are responsible for complying with applicable laws, website terms, and content rights." />
-                <TextBlock Style="{StaticResource RlCaptionTextStyle}" Text="Bug reports and feature suggestions are reviewed through the public GitHub issue tracker." />
             </StackPanel>
         </ScrollViewer>
     </Grid>

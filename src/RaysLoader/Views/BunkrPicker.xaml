@@ -1,0 +1,400 @@
+<UserControl
+    x:Class="RaysLoader.Views.BunkrPicker"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:viewmodels="using:RaysLoader.ViewModels"
+    xmlns:views="using:RaysLoader.Views">
+    <UserControl.Resources>
+        <views:SentenceCaseConverter x:Key="SentenceCaseConverter" />
+        <!-- For labels that are values of the listing, such as "MP4 (3)", where only the choice for no value is a word. -->
+        <views:SentenceCaseConverter x:Key="UnknownToSentenceCaseConverter" Prefix="UNKNOWN (" />
+
+        <!-- The compact height, so that the rows of controls leave most of the picker to the tiles. -->
+        <x:Double x:Key="TextControlThemeMinHeight">36</x:Double>
+        <Thickness x:Key="TextControlThemePadding">10,7,6,8</Thickness>
+        <Style x:Key="PickerToggleStyle" TargetType="ToggleButton" BasedOn="{StaticResource RlBoxToggleStyle}">
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="PickerTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource RlBoxTextBoxStyle}">
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Padding" Value="10,7,6,8" />
+        </Style>
+        <!-- The height of a dropdown comes from its padding. -->
+        <Style x:Key="PickerComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource RlBoxComboBoxStyle}">
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="12,8,0,9" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="FilterTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource RlSectionTitleTextStyle}">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="LineHeight" Value="20" />
+        </Style>
+        <!-- The reason why a file cannot be selected has to stay readable. -->
+        <x:Double x:Key="ListViewItemDisabledThemeOpacity">0.6</x:Double>
+
+        <DataTemplate x:Key="SortItemTemplate" x:DataType="viewmodels:BunkrSortOption">
+            <TextBlock Text="{x:Bind Label}" />
+        </DataTemplate>
+
+        <DataTemplate x:Key="KindTemplate" x:DataType="viewmodels:BunkrChoice">
+            <ToggleButton
+                Style="{StaticResource PickerToggleStyle}"
+                Content="{x:Bind Text, Converter={StaticResource SentenceCaseConverter}}"
+                IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
+                AutomationProperties.Name="{x:Bind Name}" />
+        </DataTemplate>
+
+        <DataTemplate x:Key="ChoiceTemplate" x:DataType="viewmodels:BunkrChoice">
+            <ToggleButton
+                Style="{StaticResource PickerToggleStyle}"
+                Content="{x:Bind Text, Converter={StaticResource UnknownToSentenceCaseConverter}}"
+                IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
+                AutomationProperties.Name="{x:Bind Name}" />
+        </DataTemplate>
+
+        <!-- The label is above the fields, so that a date still fits a field in the narrowest window. -->
+        <DataTemplate x:Key="RangeTemplate" x:DataType="viewmodels:BunkrRangeFilter">
+            <Grid ColumnSpacing="8" RowSpacing="4">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="160" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.ColumnSpan="3" Style="{StaticResource FilterTitleStyle}" Text="{x:Bind Label}" />
+                <NumberBox Grid.Row="1" PlaceholderText="From" Minimum="0" Value="{x:Bind Minimum, Mode=TwoWay}" AutomationProperties.Name="{x:Bind MinimumName}" />
+                <NumberBox Grid.Row="1" Grid.Column="1" PlaceholderText="To" Minimum="0" Value="{x:Bind Maximum, Mode=TwoWay}" AutomationProperties.Name="{x:Bind MaximumName}" />
+                <ToggleButton
+                    Grid.Row="1"
+                    Grid.Column="2"
+                    Style="{StaticResource PickerToggleStyle}"
+                    Content="{x:Bind UnknownText, Converter={StaticResource SentenceCaseConverter}}"
+                    IsChecked="{x:Bind IncludesUnknown, Mode=TwoWay}"
+                    Visibility="{x:Bind HasUnknown, Converter={StaticResource BooleanToVisibilityConverter}}"
+                    AutomationProperties.Name="{x:Bind UnknownName}" />
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="TextTemplate" x:DataType="viewmodels:BunkrTextFilter">
+            <Grid ColumnSpacing="8" RowSpacing="4">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="160" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.ColumnSpan="2" Style="{StaticResource FilterTitleStyle}" Text="{x:Bind Label}" />
+                <TextBox
+                    Grid.Row="1"
+                    Style="{StaticResource PickerTextBoxStyle}"
+                    PlaceholderText="Contains"
+                    Text="{x:Bind Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    AutomationProperties.Name="{x:Bind Label}" />
+                <ToggleButton
+                    Grid.Row="1"
+                    Grid.Column="1"
+                    Style="{StaticResource PickerToggleStyle}"
+                    Content="{x:Bind UnknownText, Converter={StaticResource SentenceCaseConverter}}"
+                    IsChecked="{x:Bind IncludesUnknown, Mode=TwoWay}"
+                    Visibility="{x:Bind HasUnknown, Converter={StaticResource BooleanToVisibilityConverter}}"
+                    AutomationProperties.Name="{x:Bind UnknownName}" />
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="TileTemplate" x:DataType="viewmodels:BunkrItemViewModel">
+            <Grid Background="{ThemeResource RlSurfaceBrush}" CornerRadius="{StaticResource ControlCornerRadius}" ToolTipService.ToolTip="{x:Bind Title}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid Background="{ThemeResource RlBackgroundBrush}">
+                    <FontIcon
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        FontSize="24"
+                        Foreground="{ThemeResource RlTextMutedBrush}"
+                        Glyph="{x:Bind Item.Kind, Converter={StaticResource BunkrMediaKindToGlyphConverter}}" />
+                    <Image Source="{x:Bind Image, Mode=OneWay, Converter={StaticResource PreviewImageConverter}}" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Border
+                        Width="22"
+                        Height="22"
+                        Margin="8"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        Background="{ThemeResource RlBackgroundBrush}"
+                        BorderBrush="{ThemeResource RlTextBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Visibility="{x:Bind CanSelect, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <Grid Background="{ThemeResource RlAccentFillBrush}" Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <FontIcon FontSize="16" Foreground="{ThemeResource RlAccentInkBrush}" Glyph="&#xE73E;" />
+                        </Grid>
+                    </Border>
+                    <Border
+                        Margin="8"
+                        Padding="6,2"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        Background="{ThemeResource RlBackgroundBrush}"
+                        CornerRadius="4"
+                        Visibility="{x:Bind DurationText, Converter={StaticResource StringPresenceToVisibilityConverter}}">
+                        <TextBlock Style="{StaticResource RlMonoTextStyle}" Foreground="{ThemeResource RlTextBrush}" Text="{x:Bind DurationText}" Typography.NumeralAlignment="Tabular" />
+                    </Border>
+                </Grid>
+                <StackPanel Grid.Row="1" Padding="12,6" Spacing="2">
+                    <TextBlock FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource RlTextBrush}" MaxLines="1" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Style="{StaticResource RlMonoTextStyle}" Text="{x:Bind Detail}" />
+                    <TextBlock
+                        Style="{StaticResource RlMonoTextStyle}"
+                        Foreground="{ThemeResource RlDangerBrush}"
+                        MaxLines="2"
+                        Text="{x:Bind Problem}"
+                        TextWrapping="Wrap"
+                        Visibility="{x:Bind Problem, Converter={StaticResource StringPresenceToVisibilityConverter}}" />
+                </StackPanel>
+                <Border Grid.RowSpan="2" BorderBrush="{ThemeResource RlRuleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}" />
+                <Border Grid.RowSpan="2" BorderBrush="{ThemeResource RlAccentLineBrush}" BorderThickness="2" CornerRadius="{StaticResource ControlCornerRadius}" Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <!--
+        In a low window the controls would leave the files no room, so the whole picker scrolls as one, and the files keep
+        at least one whole row. The scroll viewer gives PickerRoot a fixed height, so that the tiles stay virtualized; where the
+        window is high enough, that height is the offered one and nothing scrolls.
+    -->
+    <ScrollViewer
+        SizeChanged="PickerScroller_SizeChanged"
+        HorizontalScrollBarVisibility="Disabled"
+        HorizontalScrollMode="Disabled"
+        VerticalScrollBarVisibility="Auto"
+        VerticalScrollMode="Auto">
+    <Grid x:Name="PickerRoot" Height="384" RowSpacing="8" VerticalAlignment="Top">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" MinHeight="0" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- The album. Its details are shown here once and not on every tile. -->
+        <Grid ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button Style="{StaticResource RlSecondaryButtonStyle}" Command="{x:Bind BackCommand}" AutomationProperties.Name="Back to the links, keeping the selection">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon FontSize="16" Glyph="&#xE72B;" />
+                    <TextBlock Text="Back" />
+                </StackPanel>
+            </Button>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Style="{StaticResource RlSectionTitleTextStyle}" MaxLines="1" Text="{x:Bind Album.Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" AutomationProperties.HeadingLevel="Level1" />
+                <TextBlock Style="{StaticResource RlLabelTextStyle}" Text="{x:Bind Album.Summary, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Album.Message, Mode=OneWay}" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Search and sort -->
+        <Grid Grid.Row="1" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox
+                x:Name="SearchBox"
+                Style="{StaticResource PickerTextBoxStyle}"
+                PlaceholderText="Search file names"
+                Text="{x:Bind Files.Name.Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                AutomationProperties.Name="Search file names" />
+            <ToggleButton
+                Grid.Column="1"
+                Style="{StaticResource PickerToggleStyle}"
+                Content="{x:Bind Files.FiltersText, Mode=OneWay, Converter={StaticResource SentenceCaseConverter}}"
+                IsChecked="{x:Bind Files.IsFilterPanelOpen, Mode=TwoWay}"
+                ToolTipService.ToolTip="Show the filters instead of the files" />
+            <ComboBox
+                Grid.Column="2"
+                Width="160"
+                Style="{StaticResource PickerComboBoxStyle}"
+                ItemTemplate="{StaticResource SortItemTemplate}"
+                ItemsSource="{x:Bind Files.SortOptions}"
+                SelectedItem="{x:Bind Files.SelectedSort, Mode=TwoWay}"
+                AutomationProperties.Name="Sort by" />
+            <Button Grid.Column="3" Style="{StaticResource RlIconButtonStyle}" Click="SortDirection_Click" ToolTipService.ToolTip="{x:Bind Files.SortDirectionText, Mode=OneWay}" AutomationProperties.Name="{x:Bind Files.SortDirectionName, Mode=OneWay}">
+                <Grid>
+                    <FontIcon FontSize="16" Glyph="&#xE74A;" Visibility="{x:Bind Files.IsDescending, Mode=OneWay, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                    <FontIcon FontSize="16" Glyph="&#xE74B;" Visibility="{x:Bind Files.IsDescending, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                </Grid>
+            </Button>
+        </Grid>
+
+        <!-- Types -->
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+            <Button Style="{StaticResource RlSecondaryButtonStyle}" Click="AllKinds_Click" IsEnabled="{x:Bind Files.Kinds.IsActive, Mode=OneWay}" Content="{x:Bind Files.AllText, Converter={StaticResource SentenceCaseConverter}}" AutomationProperties.Name="Show all types" />
+            <ItemsRepeater ItemsSource="{x:Bind Files.Kinds.Choices}" ItemTemplate="{StaticResource KindTemplate}">
+                <ItemsRepeater.Layout>
+                    <StackLayout Orientation="Horizontal" Spacing="8" />
+                </ItemsRepeater.Layout>
+            </ItemsRepeater>
+        </StackPanel>
+
+        <!-- Everything here acts on what the filters match, on and off screen. -->
+        <Grid Grid.Row="3" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock VerticalAlignment="Center" Style="{StaticResource RlLabelTextStyle}" Text="{x:Bind Files.VisibleSummary, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Files.VisibleSummary, Mode=OneWay}" />
+            <Button Grid.Column="1" Style="{StaticResource RlSecondaryButtonStyle}" Command="{x:Bind Files.ResetFiltersCommand}" Content="Reset" ToolTipService.ToolTip="Reset every filter" AutomationProperties.Name="Reset filters" />
+            <Button Grid.Column="2" Style="{StaticResource RlSecondaryButtonStyle}" Command="{x:Bind Files.SelectMatchingCommand}" Content="{x:Bind Files.SelectMatchingText, Mode=OneWay, Converter={StaticResource SentenceCaseConverter}}" ToolTipService.ToolTip="Select every file that matches the filters" />
+            <Button Grid.Column="3" Style="{StaticResource RlSecondaryButtonStyle}" Command="{x:Bind Files.DeselectMatchingCommand}" Content="Deselect" ToolTipService.ToolTip="Deselect every file that matches the filters" AutomationProperties.Name="Deselect every file that matches the filters" />
+        </Grid>
+
+        <!-- The files, or the filters in their place. They never scroll inside each other. -->
+        <views:OfferedHeightGrid
+            x:Name="TilesArea"
+            Grid.Row="4"
+            OfferedHeightChanged="TilesArea_OfferedHeightChanged"
+            Visibility="{x:Bind Files.IsFilterPanelOpen, Mode=OneWay, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+            <GridView
+                x:Name="Tiles"
+                Padding="0,0,12,0"
+                ItemTemplate="{StaticResource TileTemplate}"
+                SelectionMode="None"
+                IsItemClickEnabled="True"
+                CanDragItems="False"
+                ItemClick="Tiles_ItemClick"
+                PreviewKeyDown="Tiles_PreviewKeyDown"
+                ContainerContentChanging="Tiles_ContainerContentChanging"
+                Loaded="Tiles_Loaded"
+                SizeChanged="Tiles_SizeChanged"
+                AutomationProperties.Name="Files of the album">
+                <GridView.ItemContainerStyle>
+                    <Style TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="Margin" Value="3" />
+                        <Setter Property="MinWidth" Value="0" />
+                        <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                    </Style>
+                </GridView.ItemContainerStyle>
+                <GridView.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <!-- No tiles ahead of the visible ones, because each of them would request its preview. FitTiles lowers the tiles in a low window. -->
+                        <ItemsWrapGrid Orientation="Horizontal" ItemHeight="188" CacheLength="0" />
+                    </ItemsPanelTemplate>
+                </GridView.ItemsPanel>
+            </GridView>
+            <TextBlock
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Style="{StaticResource RlBodyTextStyle}"
+                Text="{x:Bind Files.NoVisibleItemsText, Mode=OneWay}"
+                Visibility="{x:Bind Files.HasNoVisibleItems, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
+        </views:OfferedHeightGrid>
+
+        <ScrollViewer
+            Grid.Row="4"
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto"
+            Visibility="{x:Bind Files.IsFilterPanelOpen, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <StackPanel Padding="0,0,16,0" Spacing="12">
+                <TextBlock Style="{StaticResource RlCaptionTextStyle}" Text="Shows files that match every field you fill in. Your selection stays the same." />
+
+                <TextBlock Style="{StaticResource FilterTitleStyle}" Text="Extension" />
+                <ItemsRepeater ItemsSource="{x:Bind Files.Extensions.Choices}" ItemTemplate="{StaticResource ChoiceTemplate}">
+                    <ItemsRepeater.Layout>
+                        <UniformGridLayout MinItemWidth="144" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" />
+                    </ItemsRepeater.Layout>
+                </ItemsRepeater>
+
+                <ItemsRepeater ItemsSource="{x:Bind Files.Ranges}" ItemTemplate="{StaticResource RangeTemplate}">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Spacing="12" />
+                    </ItemsRepeater.Layout>
+                </ItemsRepeater>
+                <Grid ColumnSpacing="8" RowSpacing="4">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="160" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.ColumnSpan="3" Style="{StaticResource FilterTitleStyle}" Text="{x:Bind Files.Dates.Label}" />
+                    <CalendarDatePicker Grid.Row="1" MinHeight="36" HorizontalAlignment="Stretch" PlaceholderText="From" Date="{x:Bind Files.Dates.From, Mode=TwoWay}" AutomationProperties.Name="Date on Bunkr, from" />
+                    <CalendarDatePicker Grid.Row="1" MinHeight="36" Grid.Column="1" HorizontalAlignment="Stretch" PlaceholderText="To" Date="{x:Bind Files.Dates.To, Mode=TwoWay}" AutomationProperties.Name="Date on Bunkr, to" />
+                    <ToggleButton
+                        Grid.Row="1"
+                        Grid.Column="2"
+                        Style="{StaticResource PickerToggleStyle}"
+                        Content="{x:Bind Files.Dates.UnknownText, Converter={StaticResource SentenceCaseConverter}}"
+                        IsChecked="{x:Bind Files.Dates.IncludesUnknown, Mode=TwoWay}"
+                        Visibility="{x:Bind Files.Dates.HasUnknown, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        AutomationProperties.Name="{x:Bind Files.Dates.UnknownName}" />
+                </Grid>
+
+                <!-- The fields inside line up with those above, so they need no panel of their own. -->
+                <StackPanel Spacing="12">
+                    <ToggleButton x:Name="MoreFieldsToggle" Style="{StaticResource RlBoxDisclosureStyle}" Content="More fields" AutomationProperties.Name="More fields" />
+                    <StackPanel Spacing="12" Visibility="{Binding IsChecked, ElementName=MoreFieldsToggle, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <ItemsRepeater ItemsSource="{x:Bind Files.MoreTexts}" ItemTemplate="{StaticResource TextTemplate}">
+                            <ItemsRepeater.Layout>
+                                <StackLayout Spacing="12" />
+                            </ItemsRepeater.Layout>
+                        </ItemsRepeater>
+                        <ItemsRepeater ItemsSource="{x:Bind Files.MoreRanges}" ItemTemplate="{StaticResource RangeTemplate}">
+                            <ItemsRepeater.Layout>
+                                <StackLayout Spacing="12" />
+                            </ItemsRepeater.Layout>
+                        </ItemsRepeater>
+                        <TextBlock Style="{StaticResource FilterTitleStyle}" Text="MIME type" />
+                        <ItemsRepeater ItemsSource="{x:Bind Files.MimeTypes.Choices}" ItemTemplate="{StaticResource ChoiceTemplate}">
+                            <ItemsRepeater.Layout>
+                                <UniformGridLayout MinItemWidth="240" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" />
+                            </ItemsRepeater.Layout>
+                        </ItemsRepeater>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- The selection, always in view -->
+        <Grid Grid.Row="5" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="SelectionSummaryText"
+                VerticalAlignment="Center"
+                Style="{StaticResource RlCaptionTextStyle}"
+                Foreground="{ThemeResource RlTextBrush}"
+                MaxLines="3"
+                Text="{x:Bind Files.SelectionSummary, Mode=OneWay}"
+                AutomationProperties.LiveSetting="Polite" />
+            <ToggleButton Grid.Column="1" Style="{StaticResource PickerToggleStyle}" Content="Show selected" IsChecked="{x:Bind Files.ShowsSelectedOnly, Mode=TwoWay}" ToolTipService.ToolTip="Show every selected file, whatever the filters say" />
+            <Button Grid.Column="2" Style="{StaticResource RlSecondaryButtonStyle}" Command="{x:Bind Files.ClearSelectionCommand}" Content="Clear all" ToolTipService.ToolTip="Clear the whole selection of this album" AutomationProperties.Name="Clear the whole selection of this album" />
+        </Grid>
+    </Grid>
+    </ScrollViewer>
+</UserControl>

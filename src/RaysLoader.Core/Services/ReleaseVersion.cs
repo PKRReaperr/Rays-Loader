@@ -19,6 +19,24 @@ public readonly partial record struct ReleaseVersion(int Major, int Minor, int P
             ParseComponent(match.Groups[3].Value, tag));
     }
 
+    /// <summary>Parses a stable major.minor.patch version without throwing.</summary>
+    public static bool TryParseTag(string? tag, out ReleaseVersion version)
+    {
+        version = default;
+        if (string.IsNullOrWhiteSpace(tag)) return false;
+        var match = StableTagPattern().Match(tag.Trim());
+        if (!match.Success ||
+            !int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var major) ||
+            !int.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var minor) ||
+            !int.TryParse(match.Groups[3].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var patch))
+        {
+            return false;
+        }
+
+        version = new ReleaseVersion(major, minor, patch);
+        return true;
+    }
+
     public static ReleaseVersion FromAssemblyVersion(Version version)
     {
         ArgumentNullException.ThrowIfNull(version);

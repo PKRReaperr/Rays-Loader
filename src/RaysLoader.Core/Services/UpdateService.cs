@@ -51,6 +51,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
     private readonly IInstallerSignatureVerifier _signatureVerifier;
     private readonly IInstallerLauncher _installerLauncher;
     private readonly UpdateSecurityOptions _securityOptions;
+    private readonly UpdateChannel _channel;
     private readonly SemaphoreSlim _operationGate = new(1, 1);
     private readonly CancellationTokenSource _shutdownCancellation = new();
     private bool _disposed;
@@ -61,12 +62,14 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         ReleaseVersion? currentVersion = null,
         IInstallerSignatureVerifier? signatureVerifier = null,
         IInstallerLauncher? installerLauncher = null,
-        UpdateSecurityOptions? securityOptions = null)
+        UpdateSecurityOptions? securityOptions = null,
+        UpdateChannel? channel = null)
     {
         ArgumentNullException.ThrowIfNull(httpClient);
         if (string.IsNullOrWhiteSpace(updatesDirectory)) throw new ArgumentException("The managed updates directory is required.", nameof(updatesDirectory));
         _httpClient = httpClient;
         _updatesDirectory = Path.GetFullPath(updatesDirectory);
+        _channel = channel ?? UpdateChannel.Stable;
         _signatureVerifier = signatureVerifier ?? new AuthenticodeInstallerSignatureVerifier();
         _installerLauncher = installerLauncher ?? new ShellInstallerLauncher();
         var configuredSecurity = securityOptions ?? UpdateSecurityOptions.FromAssembly(typeof(GitHubUpdateService).Assembly);
@@ -94,16 +97,29 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         await _operationGate.WaitAsync(linkedCancellation.Token).ConfigureAwait(false);
         try
         {
-            var release = await _httpClient.GetFromJsonAsync<GitHubRelease>(LatestReleaseUrl, linkedCancellation.Token).ConfigureAwait(false)
-                ?? throw new InvalidDataException("GitHub returned an empty release response.");
-            var version = ReleaseVersion.ParseTag(release.TagName);
+            GitHubRelease release;
+            try
+            {
+                release = await _httpClient.GetFromJsonAsync<GitHubRelease>(_channel.ReleaseUrl, linkedCancellation.Token).ConfigureAwait(false)
+                    ?? throw new InvalidDataException("GitHub returned an empty release response.");
+            }
+            catch (HttpRequestException exception) when (_channel.RollingTag is not null && exception.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                // A rolling release that does not exist yet is not a network failure.
+                AvailableUpdate = null;
+                throw new InvalidDataException($"No {_channel.ProductName} build has been published yet.", exception);
+            }
+
+            var version = _channel.RollingTag is null
+                ? ReleaseVersion.ParseTag(release.TagName)
+                : ReadRollingReleaseVersion(release);
             if (version <= CurrentVersion)
             {
                 AvailableUpdate = null;
                 return null;
             }
 
-            var expectedName = version.InstallerFileName;
+            var expectedName = _channel.InstallerFileName(version);
             var assets = release.Assets ?? throw new InvalidDataException("The GitHub release does not contain an asset list.");
             var matchingAssets = assets.Where(candidate =>
                 string.Equals(candidate.State, "uploaded", StringComparison.OrdinalIgnoreCase) &&
@@ -118,7 +134,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
             AvailableUpdate = new AppUpdate(
                 version,
                 release.TagName,
-                string.IsNullOrWhiteSpace(release.Name) ? $"Ray's Loader {version}" : release.Name,
+                string.IsNullOrWhiteSpace(release.Name) ? $"{_channel.ProductName} {version}" : release.Name,
                 CreateTrustedReleaseUri(release.HtmlUrl, release.TagName),
                 installerUri,
                 expectedName,
@@ -316,10 +332,36 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         verifiedAction?.Invoke();
     }
 
+    /// <summary>
+    /// A rolling release keeps one tag, so its version is the one in the name of
+    /// its single uploaded installer.
+    /// </summary>
+    private ReleaseVersion ReadRollingReleaseVersion(GitHubRelease release)
+    {
+        if (!string.Equals(release.TagName, _channel.RollingTag, StringComparison.Ordinal))
+            throw new InvalidDataException($"GitHub returned release '{release.TagName}' instead of {_channel.RollingTag}.");
+        var assets = release.Assets ?? throw new InvalidDataException("The GitHub release does not contain an asset list.");
+        var versions = new List<ReleaseVersion>();
+        foreach (var asset in assets)
+        {
+            if (string.Equals(asset.State, "uploaded", StringComparison.OrdinalIgnoreCase) &&
+                _channel.TryParseInstallerName(asset.Name, out var version))
+            {
+                versions.Add(version);
+            }
+        }
+
+        if (versions.Count != 1)
+            throw new InvalidDataException($"Release {release.TagName} must contain exactly one {_channel.ProductName} installer.");
+        return versions[0];
+    }
+
     private void ValidateUpdate(AppUpdate update)
     {
-        var parsedTag = ReleaseVersion.ParseTag(update.Tag);
-        if (parsedTag != update.Version || !update.InstallerName.Equals(update.Version.InstallerFileName, StringComparison.Ordinal) ||
+        var tagAgrees = _channel.RollingTag is { } rollingTag
+            ? string.Equals(update.Tag, rollingTag, StringComparison.Ordinal)
+            : ReleaseVersion.ParseTag(update.Tag) == update.Version;
+        if (!tagAgrees || !update.InstallerName.Equals(_channel.InstallerFileName(update.Version), StringComparison.Ordinal) ||
             !PathTrust.IsPlainFileName(update.InstallerName) || !update.InstallerName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException("The update version, tag, and installer filename do not agree.");
@@ -330,7 +372,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         _ = CreateTrustedInstallerUri(update.InstallerUrl.AbsoluteUri, update.Tag, update.InstallerName);
     }
 
-    private string GetExpectedInstallerPath(AppUpdate update) => GetManagedPath(update.Version.InstallerFileName);
+    private string GetExpectedInstallerPath(AppUpdate update) => GetManagedPath(_channel.InstallerFileName(update.Version));
 
     private string GetManagedPath(string fileName)
     {
@@ -441,7 +483,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         foreach (var artifact in registry.Artifacts)
         {
             var version = ReleaseVersion.ParseTag(artifact.Version);
-            if (!string.Equals(artifact.Name, version.InstallerFileName, StringComparison.Ordinal) || !PathTrust.IsPlainFileName(artifact.Name) ||
+            if (!string.Equals(artifact.Name, _channel.InstallerFileName(version), StringComparison.Ordinal) || !PathTrust.IsPlainFileName(artifact.Name) ||
                 artifact.Sha256 is null || artifact.Sha256.Length != 64 || !artifact.Sha256.All(Uri.IsHexDigit) ||
                 !Enum.IsDefined(artifact.State) || !artifactNames.Add(artifact.Name))
             {

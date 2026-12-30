@@ -54,7 +54,9 @@ public sealed class SettingsService : ISettingsService, ISettingsChangeNotifier
                 ? await TryImportLegacySettingsAsync(cancellationToken).ConfigureAwait(false)
                 : null;
             if (imported is not null) imported.HasCompletedOnboarding = true;
-            Current = imported ?? new AppSettings();
+            var created = imported ?? new AppSettings();
+            WhatsNew.MarkSeen(created);
+            Current = created;
             await SaveAsync(Current, cancellationToken).ConfigureAwait(false);
             return Current;
         }
@@ -73,7 +75,9 @@ public sealed class SettingsService : ISettingsService, ISettingsChangeNotifier
         catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException or FormatException)
         {
             TryBackupCorruptSettings();
-            Current = new AppSettings();
+            var replacement = new AppSettings();
+            WhatsNew.MarkSeen(replacement);
+            Current = replacement;
             return Current;
         }
     }
@@ -107,7 +111,11 @@ public sealed class SettingsService : ISettingsService, ISettingsChangeNotifier
 
     public Task ResetAsync(CancellationToken cancellationToken = default)
     {
-        Current = new AppSettings { HasCompletedOnboarding = Current.HasCompletedOnboarding };
+        Current = new AppSettings
+        {
+            HasCompletedOnboarding = Current.HasCompletedOnboarding,
+            WhatsNewVersion = Current.WhatsNewVersion,
+        };
         return SaveAsync(Current, cancellationToken);
     }
 
@@ -197,8 +205,8 @@ public sealed class SettingsService : ISettingsService, ISettingsChangeNotifier
             settings.BrowserCookies = AuthenticationOptions.Browsers[0].Value;
         settings.MaximumSimultaneousDownloads = Math.Clamp(settings.MaximumSimultaneousDownloads, 1, 8);
         settings.ConcurrentFragments = Math.Clamp(settings.ConcurrentFragments, 1, 32);
-        settings.WindowWidth = Math.Clamp(settings.WindowWidth, 800, 7680);
-        settings.WindowHeight = Math.Clamp(settings.WindowHeight, 600, 4320);
+        settings.WindowWidth = Math.Clamp(settings.WindowWidth, WindowPlacement.MinimumWidth, 7680);
+        settings.WindowHeight = Math.Clamp(settings.WindowHeight, WindowPlacement.MinimumHeight, 4320);
         settings.DefaultVideoQuality = videoQualities.FirstOrDefault(
             quality => quality.Equals(settings.DefaultVideoQuality, StringComparison.OrdinalIgnoreCase)) ?? "best";
         settings.DefaultOutputDirectory = AppPaths.NormalizeOutputDirectory(settings.DefaultOutputDirectory);

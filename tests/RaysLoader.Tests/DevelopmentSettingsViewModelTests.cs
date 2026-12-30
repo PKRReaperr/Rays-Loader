@@ -19,7 +19,7 @@ public sealed class DevelopmentSettingsViewModelTests
         Assert.False(viewModel.CanDownloadUpdate);
         Assert.False(viewModel.CheckForUpdatesCommand.CanExecute(null));
         Assert.False(viewModel.DownloadAndInstallCommand.CanExecute(null));
-        Assert.Contains("local development builds", viewModel.UpdateStatus);
+        Assert.Contains("local development build", viewModel.UpdateStatus);
 
         // Protect the command body too, including a stale availability binding.
         viewModel.HasAvailableUpdate = true;
@@ -35,9 +35,31 @@ public sealed class DevelopmentSettingsViewModelTests
     }
 
     [Fact]
+    public async Task InstalledDevelopmentBuildCanCheckAndInstallItsOwnUpdates()
+    {
+        var updates = new RecordingUpdateService();
+        using var viewModel = new SettingsViewModel(
+            new StubSettingsService(), updates, new RecordingToolService(), new FakeGalleryDl(() => string.Empty), TestUpdateInstall.Create(updates), new ImmediateUiDispatcher(), developmentMode: true, applicationUpdates: true);
+
+        Assert.True(viewModel.IsDevelopmentMode);
+        Assert.True(viewModel.ApplicationUpdatesEnabled);
+        Assert.True(viewModel.CanDownloadUpdate);
+        Assert.Equal("Version 1.1.0 is available.", viewModel.UpdateStatus);
+
+        await viewModel.CheckForUpdatesCommand.ExecuteAsync(null);
+        await viewModel.DownloadAndInstallCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, updates.CheckCount);
+        Assert.Equal(1, updates.DownloadCount);
+        Assert.Equal(1, updates.LaunchCount);
+        Assert.True(viewModel.InstallerLaunched);
+    }
+
+    [Fact]
     public void DefaultModeRetainsApplicationUpdater()
     {
-        using var viewModel = new SettingsViewModel(new StubSettingsService(), new RecordingUpdateService(), new RecordingToolService());
+        var updates = new RecordingUpdateService();
+        using var viewModel = new SettingsViewModel(new StubSettingsService(), updates, new RecordingToolService(), new FakeGalleryDl(() => string.Empty), TestUpdateInstall.Create(updates), new ImmediateUiDispatcher());
 
         Assert.False(viewModel.IsDevelopmentMode);
         Assert.True(viewModel.ApplicationUpdatesEnabled);
@@ -138,10 +160,12 @@ public sealed class DevelopmentSettingsViewModelTests
         Assert.True(viewModel.UpdateYtDlpCommand.CanExecute(null));
     }
 
-    [Fact]
-    public async Task ResetForSetupRefreshesAuthenticationChoices()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ResetForSetupRefreshesAuthenticationChoices(bool developmentMode)
     {
-        using var viewModel = CreateViewModel();
+        using var viewModel = CreateViewModel(developmentMode: developmentMode);
         viewModel.SelectedAuthenticationMethod = AuthenticationOptions.FindMethod(AuthenticationMode.Browser);
         viewModel.SelectedBrowser = AuthenticationOptions.FindBrowser("edge");
 
@@ -154,8 +178,11 @@ public sealed class DevelopmentSettingsViewModelTests
         Assert.False(viewModel.Settings.HasCompletedOnboarding);
     }
 
-    private static SettingsViewModel CreateViewModel(IToolMaintenanceService? tools = null, IUpdateService? updates = null) =>
-        new(new StubSettingsService(), updates ?? new RecordingUpdateService(), tools ?? new RecordingToolService(), developmentMode: true);
+    private static SettingsViewModel CreateViewModel(IToolMaintenanceService? tools = null, IUpdateService? updates = null, bool developmentMode = true)
+    {
+        updates ??= new RecordingUpdateService();
+        return new(new StubSettingsService(), updates, tools ?? new RecordingToolService(), new FakeGalleryDl(() => string.Empty), TestUpdateInstall.Create(updates), new ImmediateUiDispatcher(), developmentMode);
+    }
 
     private sealed class StubSettingsService : ISettingsService
     {

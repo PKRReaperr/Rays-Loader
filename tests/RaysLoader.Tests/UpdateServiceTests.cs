@@ -383,8 +383,203 @@ public sealed class UpdateServiceTests : IDisposable
         if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
     }
 
+    [Fact]
+    public async Task DevelopmentChannelReadsTheRollingReleaseAndItsInstallerVersion()
+    {
+        var bytes = Bytes("dev installer");
+        string? requested = null;
+        using var service = CreateDevelopmentService(request =>
+        {
+            requested = request.RequestUri?.AbsoluteUri;
+            return JsonResponse(DevelopmentReleaseJson(bytes, "2026.1116.1830"));
+        });
+
+        var update = await service.CheckForUpdateAsync();
+
+        Assert.Equal(UpdateChannel.Development.ReleaseUrl, requested);
+        Assert.NotNull(update);
+        Assert.Equal(V("2026.1116.1830"), update.Version);
+        Assert.Equal("dev-latest", update.Tag);
+        Assert.Equal("RaysLoaderDev-Setup-2026.1116.1830.exe", update.InstallerName);
+        Assert.Equal(Hash(bytes), update.Sha256);
+        Assert.Equal(
+            "https://github.com/PKRReaperr/Rays-Loader/releases/download/dev-latest/RaysLoaderDev-Setup-2026.1116.1830.exe",
+            update.InstallerUrl.AbsoluteUri);
+    }
+
+    [Theory]
+    [InlineData("2026.1116.900")]
+    [InlineData("2026.1115.2359")]
+    public async Task DevelopmentChannelDoesNotOfferTheSameOrAnOlderBuild(string published)
+    {
+        using var service = CreateDevelopmentService(_ => JsonResponse(DevelopmentReleaseJson(Bytes("dev"), published)));
+
+        Assert.Null(await service.CheckForUpdateAsync());
+        Assert.Null(service.AvailableUpdate);
+    }
+
+    [Fact]
+    public async Task DevelopmentChannelExplainsAMissingRelease()
+    {
+        using var service = CreateDevelopmentService(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        var exception = await Assert.ThrowsAsync<InvalidDataException>(() => service.CheckForUpdateAsync());
+
+        Assert.Contains("No Ray's Loader DEV build has been published yet", exception.Message);
+    }
+
+    [Fact]
+    public async Task StableChannelStillReportsAMissingReleaseAsANetworkError()
+    {
+        using var service = CreateService(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => service.CheckForUpdateAsync());
+    }
+
+    [Fact]
+    public async Task DevelopmentChannelRejectsAnotherRelease()
+    {
+        // A stable release must never be installed over a DEV build.
+        using var service = CreateDevelopmentService(_ => JsonResponse(ReleaseJson("v9.0.0", Bytes("stable"))));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.CheckForUpdateAsync());
+        Assert.Null(service.AvailableUpdate);
+    }
+
+    [Theory]
+    [InlineData("RaysLoader-Setup-2026.1116.1830.exe")]
+    [InlineData("RaysLoaderDev-Setup-2026.1116.1830.zip")]
+    [InlineData("RaysLoaderDev-Setup-v2026.1116.1830.exe")]
+    [InlineData("RaysLoaderDev-Setup-2026.1116.exe")]
+    [InlineData("RaysLoaderDev-Setup-.exe")]
+    public async Task DevelopmentChannelIgnoresAssetsThatAreNotItsInstaller(string assetName)
+    {
+        var bytes = Bytes("dev installer");
+        var json = DevelopmentReleaseJson(bytes, "2026.1116.1830").Replace("RaysLoaderDev-Setup-2026.1116.1830.exe", assetName, StringComparison.Ordinal);
+        using var service = CreateDevelopmentService(_ => JsonResponse(json));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.CheckForUpdateAsync());
+    }
+
+    [Fact]
+    public async Task DevelopmentChannelRejectsTwoInstallers()
+    {
+        var bytes = Bytes("dev installer");
+        var json = $$"""{"tag_name":"dev-latest","name":"DEV","html_url":"https://github.com/PKRReaperr/Rays-Loader/releases/tag/dev-latest","body":"","assets":[{{DevelopmentAssetJson(bytes, "2026.1116.1830")}},{{DevelopmentAssetJson(bytes, "2026.1116.1845")}}]}""";
+        using var service = CreateDevelopmentService(_ => JsonResponse(json));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.CheckForUpdateAsync());
+    }
+
+    [Fact]
+    public async Task DevelopmentChannelRejectsAnInstallerFromAnotherRepository()
+    {
+        var bytes = Bytes("dev installer");
+        var json = DevelopmentReleaseJson(bytes, "2026.1116.1830").Replace(
+            "github.com/PKRReaperr/Rays-Loader/releases/download",
+            "github.com/SomeoneElse/Other/releases/download",
+            StringComparison.Ordinal);
+        using var service = CreateDevelopmentService(_ => JsonResponse(json));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.CheckForUpdateAsync());
+    }
+
+    [Fact]
+    public async Task DevelopmentChannelDownloadsVerifiesAndLaunchesItsInstaller()
+    {
+        var bytes = Bytes("dev installer");
+        var launcher = new StubLauncher();
+        using var service = CreateDevelopmentService(
+            request => request.RequestUri?.AbsoluteUri == UpdateChannel.Development.ReleaseUrl
+                ? JsonResponse(DevelopmentReleaseJson(bytes, "2026.1116.1830"))
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) },
+            launcher);
+
+        var update = await service.CheckForUpdateAsync();
+        Assert.NotNull(update);
+        var installer = await service.DownloadInstallerAsync(update);
+        await service.LaunchInstallerAsync(update, installer);
+
+        Assert.Equal(Path.Combine(_directory, "RaysLoaderDev-Setup-2026.1116.1830.exe"), installer);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(installer));
+        Assert.Equal(1, launcher.LaunchCount);
+    }
+
+    [Fact]
+    public async Task DevelopmentChannelRejectsATamperedDownload()
+    {
+        var bytes = Bytes("dev installer");
+        var launcher = new StubLauncher();
+        using var service = CreateDevelopmentService(
+            request => request.RequestUri?.AbsoluteUri == UpdateChannel.Development.ReleaseUrl
+                ? JsonResponse(DevelopmentReleaseJson(bytes, "2026.1116.1830"))
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Bytes("evil installer")) },
+            launcher);
+
+        var update = await service.CheckForUpdateAsync();
+        Assert.NotNull(update);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.DownloadInstallerAsync(update));
+        Assert.False(File.Exists(Path.Combine(_directory, "RaysLoaderDev-Setup-2026.1116.1830.exe")));
+        Assert.Equal(0, launcher.LaunchCount);
+    }
+
+    [Fact]
+    public async Task ChannelsRejectEachOthersUpdates()
+    {
+        var bytes = Bytes("installer");
+        using var stable = CreateService(_ => JsonResponse(ReleaseJson("v1.2.0", bytes)));
+        using var development = CreateDevelopmentService(_ => JsonResponse(DevelopmentReleaseJson(bytes, "2026.1116.1830")));
+        var stableUpdate = await stable.CheckForUpdateAsync();
+        var developmentUpdate = await development.CheckForUpdateAsync();
+        Assert.NotNull(stableUpdate);
+        Assert.NotNull(developmentUpdate);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => development.DownloadInstallerAsync(stableUpdate));
+        await Assert.ThrowsAsync<InvalidDataException>(() => stable.DownloadInstallerAsync(developmentUpdate));
+    }
+
+    [Fact]
+    public void StableChannelUsesTheReleaseInstallerName()
+    {
+        var version = V("1.4.1");
+
+        Assert.Equal(GitHubUpdateService.LatestReleaseUrl, UpdateChannel.Stable.ReleaseUrl);
+        Assert.Null(UpdateChannel.Stable.RollingTag);
+        Assert.Equal(version.InstallerFileName, UpdateChannel.Stable.InstallerFileName(version));
+        Assert.True(UpdateChannel.Stable.TryParseInstallerName("RaysLoader-Setup-1.4.1.exe", out var parsed));
+        Assert.Equal(version, parsed);
+        Assert.False(UpdateChannel.Development.TryParseInstallerName("RaysLoader-Setup-1.4.1.exe", out _));
+    }
+
     private GitHubUpdateService CreateService(Func<HttpRequestMessage, HttpResponseMessage> responseFactory) =>
         NewService(new HttpClient(new StubHandler(responseFactory)));
+
+    // The running DEV build is 2026.1116.900: 16 November 2026, 09:00 UTC.
+    private GitHubUpdateService CreateDevelopmentService(Func<HttpRequestMessage, HttpResponseMessage> responseFactory, StubLauncher? launcher = null) =>
+        new(new HttpClient(new StubHandler(responseFactory)), _directory, V("2026.1116.900"),
+            new StubSignatureVerifier(new(InstallerSignatureStatus.NotSigned)), launcher ?? new StubLauncher(),
+            channel: UpdateChannel.Development);
+
+    private static string DevelopmentReleaseJson(byte[] bytes, string version) => $$"""
+        {
+          "tag_name": "dev-latest",
+          "name": "Ray's Loader DEV",
+          "html_url": "https://github.com/PKRReaperr/Rays-Loader/releases/tag/dev-latest",
+          "body": "Latest DEV build",
+          "assets": [{{DevelopmentAssetJson(bytes, version)}}]
+        }
+        """;
+
+    private static string DevelopmentAssetJson(byte[] bytes, string version) => $$"""
+        {
+          "name": "RaysLoaderDev-Setup-{{version}}.exe",
+          "state": "uploaded",
+          "size": {{bytes.Length}},
+          "digest": "sha256:{{Hash(bytes)}}",
+          "browser_download_url": "https://github.com/PKRReaperr/Rays-Loader/releases/download/dev-latest/RaysLoaderDev-Setup-{{version}}.exe"
+        }
+        """;
 
     private GitHubUpdateService CreateDownloadService(
         byte[] downloadedBytes,

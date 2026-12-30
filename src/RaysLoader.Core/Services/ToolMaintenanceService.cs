@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using RaysLoader.ProcessManagement;
 using RaysLoader.Settings;
 
@@ -29,9 +31,11 @@ public interface IToolMaintenanceService
     Task WaitForIdleAsync(CancellationToken cancellationToken = default);
 }
 
-public sealed class ToolMaintenanceService : IToolMaintenanceService
+public sealed partial class ToolMaintenanceService : IToolMaintenanceService
 {
     private const string YtDlpFileName = "yt-dlp.exe";
+    private const string RollbackFileName = "yt-dlp.rollback.exe";
+    private const int RestoreAttempts = 5;
     private readonly IProcessRunnerService processRunner;
     private readonly IToolLocatorService toolLocator;
     private readonly ISettingsService settingsService;
@@ -91,6 +95,7 @@ public sealed class ToolMaintenanceService : IToolMaintenanceService
         await operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            await RecoverFailedRestoreAsync(cancellationToken).ConfigureAwait(false);
             var before = await CheckStatusCoreAsync(cancellationToken).ConfigureAwait(false);
             LastSnapshot = before;
             if (!before.HasYtDlp)
@@ -106,8 +111,9 @@ public sealed class ToolMaintenanceService : IToolMaintenanceService
             }
 
             var managedYtDlp = PrepareManagedCopy(tools.YtDlp);
-            var rollbackPath = GetManagedChildPath("yt-dlp.rollback.exe");
+            var rollbackPath = GetManagedChildPath(RollbackFileName);
             File.Copy(managedYtDlp, rollbackPath, overwrite: true);
+            string version;
             try
             {
                 var update = await RunToolAsync(
@@ -131,15 +137,24 @@ public sealed class ToolMaintenanceService : IToolMaintenanceService
                 {
                     throw new InvalidDataException("The updated yt-dlp executable failed path validation.");
                 }
+
+                // The previous version stays available until the new one has proved that it runs.
+                version = await ReadYtDlpVersionAsync(managedYtDlp, tools, cancellationToken).ConfigureAwait(false);
             }
-            catch
+            catch (Exception exception)
             {
-                RestoreRollback(rollbackPath, managedYtDlp);
+                await RestoreRollbackAsync(rollbackPath, managedYtDlp, exception).ConfigureAwait(false);
                 throw;
             }
 
-            DeleteManagedFile(rollbackPath);
-            LastSnapshot = await CheckStatusCoreAsync(cancellationToken).ConfigureAwait(false);
+            TryDeleteManagedFile(rollbackPath);
+            // Only yt-dlp changed, so a problem with another tool cannot turn this into a failure.
+            LastSnapshot = before with
+            {
+                YtDlpVersion = version,
+                YtDlpPath = managedYtDlp,
+                YtDlpSource = GetToolSource(managedYtDlp),
+            };
             var wasUpdated = !LastSnapshot.YtDlpVersion.Equals(before.YtDlpVersion, StringComparison.OrdinalIgnoreCase);
             LastMessage = wasUpdated
                 ? $"yt-dlp updated from {before.YtDlpVersion} to {LastSnapshot.YtDlpVersion}."
@@ -148,7 +163,7 @@ public sealed class ToolMaintenanceService : IToolMaintenanceService
         }
         catch (OperationCanceledException)
         {
-            LastMessage = "yt-dlp update cancelled. The previous backend was restored.";
+            LastMessage = "yt-dlp update cancelled. The previous version is still in use.";
             throw;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or YtDlpException or MissingToolException or ProcessLaunchException)
@@ -178,10 +193,10 @@ public sealed class ToolMaintenanceService : IToolMaintenanceService
             ? await ReadVersionAsync(tools.YtDlp, ["--ignore-config", "--version"], tools, cancellationToken).ConfigureAwait(false)
             : "Not found";
         var ffmpegVersion = hasFfmpeg
-            ? await ReadVersionAsync(tools.Ffmpeg, ["-version"], tools, cancellationToken).ConfigureAwait(false)
+            ? await ReadOptionalVersionAsync(tools.Ffmpeg, ["-version"], tools, cancellationToken).ConfigureAwait(false)
             : "Not found";
         var ffprobeVersion = hasFfprobe
-            ? await ReadVersionAsync(tools.Ffprobe, ["-version"], tools, cancellationToken).ConfigureAwait(false)
+            ? await ReadOptionalVersionAsync(tools.Ffprobe, ["-version"], tools, cancellationToken).ConfigureAwait(false)
             : "Not found";
         var javaScriptRuntime = await ReadJavaScriptRuntimeAsync(tools, cancellationToken).ConfigureAwait(false);
 
@@ -209,7 +224,7 @@ public sealed class ToolMaintenanceService : IToolMaintenanceService
         var name = tools.JavaScriptRuntime[..separator];
         var path = tools.JavaScriptRuntime[(separator + 1)..];
         if (!File.Exists(path)) return "Not found";
-        var version = await ReadVersionAsync(path, ["--version"], tools, cancellationToken).ConfigureAwait(false);
+        var version = await ReadOptionalVersionAsync(path, ["--version"], tools, cancellationToken).ConfigureAwait(false);
         return $"{name} {NormalizeVersion(version)}";
     }
 
@@ -225,6 +240,36 @@ public sealed class ToolMaintenanceService : IToolMaintenanceService
         return FirstNonEmptyLine(output.StandardOutput, output.StandardError) is { Length: > 0 } line
             ? line
             : "Unknown";
+    }
+
+    /// <summary>A tool that cannot start is reported as unavailable instead of blocking yt-dlp maintenance.</summary>
+    private async Task<string> ReadOptionalVersionAsync(
+        string executable,
+        IReadOnlyList<string> arguments,
+        ToolPaths tools,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ReadVersionAsync(executable, arguments, tools, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ProcessLaunchException)
+        {
+            return "Unavailable";
+        }
+    }
+
+    /// <summary>Runs this exact yt-dlp and returns its version. Anything but a real version is an error.</summary>
+    private async Task<string> ReadYtDlpVersionAsync(string executable, ToolPaths tools, CancellationToken cancellationToken)
+    {
+        var output = await RunToolAsync(executable, ["--ignore-config", "--version"], tools, cancellationToken).ConfigureAwait(false);
+        if (output.Result.WasCancelled) throw new OperationCanceledException(cancellationToken);
+        if (output.Result.ExitCode != 0)
+            throw new YtDlpException($"The updated yt-dlp did not run (exit code {output.Result.ExitCode}).");
+        var version = FirstNonEmptyLine(output.StandardOutput);
+        if (!YtDlpVersionRegex().IsMatch(version))
+            throw new YtDlpException("The updated yt-dlp did not report a valid version.");
+        return version;
     }
 
     private async Task<ToolOutput> RunToolAsync(
@@ -291,17 +336,98 @@ public sealed class ToolMaintenanceService : IToolMaintenanceService
         return "System or legacy tool";
     }
 
-    private static void RestoreRollback(string rollbackPath, string targetPath)
+    /// <summary>
+    /// Puts the previous yt-dlp back and removes the rollback copy only once the restored
+    /// file is identical to it. If that is not possible, the copy is kept for the next update.
+    /// </summary>
+    private static async Task RestoreRollbackAsync(string rollbackPath, string targetPath, Exception cause)
     {
-        if (!File.Exists(rollbackPath)) return;
-        File.Copy(rollbackPath, targetPath, overwrite: true);
-        File.Delete(rollbackPath);
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Copy(rollbackPath, targetPath, overwrite: true);
+                if (!HaveSameContent(rollbackPath, targetPath)) throw new IOException("The restored file is incomplete.");
+                break;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                if (attempt == RestoreAttempts)
+                {
+                    throw new IOException(
+                        $"{cause.Message} The previous yt-dlp could not be restored: {exception.Message} A recovery copy was kept at {rollbackPath}. Check for updates again to restore it.",
+                        cause);
+                }
+                // Windows can keep the executable locked for a moment after its process ends.
+                await Task.Delay(TimeSpan.FromMilliseconds(100 * attempt)).ConfigureAwait(false);
+            }
+        }
+
+        TryDeleteManagedFile(rollbackPath);
+    }
+
+    /// <summary>
+    /// A rollback copy that is still there means an earlier restore failed or the app closed
+    /// during an update. It is used only when the managed yt-dlp does not work and the copy does.
+    /// </summary>
+    private async Task RecoverFailedRestoreAsync(CancellationToken cancellationToken)
+    {
+        var tools = toolLocator.Locate(settingsService.Current);
+        if (UsesConfiguredYtDlp(tools.YtDlp)) return;
+        var rollbackPath = GetManagedChildPath(RollbackFileName);
+        if (!PathTrust.TryGetTrustedExecutable(rollbackPath, out _)) return;
+        var managedPath = GetManagedChildPath(YtDlpFileName);
+        if (await RunsAsync(managedPath, tools, cancellationToken).ConfigureAwait(false) ||
+            !await RunsAsync(rollbackPath, tools, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        await RestoreRollbackAsync(rollbackPath, managedPath, new YtDlpException("The managed yt-dlp does not run.")).ConfigureAwait(false);
+    }
+
+    private async Task<bool> RunsAsync(string executable, ToolPaths tools, CancellationToken cancellationToken)
+    {
+        if (!PathTrust.TryGetTrustedExecutable(executable, out _)) return false;
+        try
+        {
+            await ReadYtDlpVersionAsync(executable, tools, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception exception) when (exception is YtDlpException or ProcessLaunchException)
+        {
+            return false;
+        }
+    }
+
+    private static bool HaveSameContent(string first, string second)
+    {
+        using var firstStream = File.OpenRead(first);
+        using var secondStream = File.OpenRead(second);
+        return firstStream.Length == secondStream.Length && SHA256.HashData(firstStream).AsSpan().SequenceEqual(SHA256.HashData(secondStream));
     }
 
     private static void DeleteManagedFile(string path)
     {
         if (File.Exists(path)) File.Delete(path);
     }
+
+    // A leftover copy is harmless: the next update replaces it when the managed yt-dlp works.
+    private static void TryDeleteManagedFile(string path)
+    {
+        try
+        {
+            DeleteManagedFile(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Debug.WriteLine(exception);
+        }
+    }
+
+    // Stable versions are dates. Nightly and master builds add a time, and some builds a suffix.
+    [GeneratedRegex(@"^\d{4}\.\d{1,2}\.\d{1,2}(\.\d+)?([-+@.][0-9A-Za-z._-]+)?$")]
+    private static partial Regex YtDlpVersionRegex();
 
     private static string CreateHealthMessage(ToolHealthSnapshot snapshot)
     {

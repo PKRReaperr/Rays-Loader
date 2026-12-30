@@ -110,14 +110,8 @@ public sealed partial class OnboardingDialog : ContentDialog
         DefaultsStep.Visibility = currentStep == 3 ? Visibility.Visible : Visibility.Collapsed;
         ReadyStep.Visibility = currentStep == 4 ? Visibility.Visible : Visibility.Collapsed;
         StepProgress.Value = currentStep;
-        StepLabel.Text = $"STEP {currentStep} OF 4";
-        StepName.Text = currentStep switch
-        {
-            1 => "Welcome",
-            2 => "Folder",
-            3 => "Defaults",
-            _ => "Finish",
-        };
+        StepLabel.Text = $"Step {currentStep} of 4";
+        StepScrollViewer.ChangeView(null, 0, null, disableAnimation: true);
         PrimaryButtonText = currentStep == 4 ? "Finish" : "Next";
         SecondaryButtonText = currentStep > 1 ? "Back" : string.Empty;
         CloseButtonText = currentStep == 4 ? string.Empty : "Set up later";

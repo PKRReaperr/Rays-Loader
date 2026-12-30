@@ -7,6 +7,11 @@ public sealed class DispatcherQueueService(DispatcherQueue dispatcherQueue) : IU
     public void Enqueue(Action action)
     {
         if (dispatcherQueue.HasThreadAccess) action();
-        else if (!dispatcherQueue.TryEnqueue(() => action())) throw new InvalidOperationException("The UI dispatcher is shutting down.");
+        else Post(action);
+    }
+
+    public void Post(Action action)
+    {
+        if (!dispatcherQueue.TryEnqueue(() => action())) throw new UiDispatcherShutdownException();
     }
 }

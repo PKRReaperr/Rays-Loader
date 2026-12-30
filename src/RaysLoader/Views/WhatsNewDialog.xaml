@@ -1,0 +1,44 @@
+<ContentDialog
+    x:Class="RaysLoader.Views.WhatsNewDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Style="{StaticResource RlDialogStyle}"
+    CloseButtonText="Close"
+    DefaultButton="Close"
+    Opened="Dialog_Opened"
+    AutomationProperties.Name="What's new">
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">640</x:Double>
+    </ContentDialog.Resources>
+    <Grid x:Name="ContentPanel" Loaded="ContentPanel_Loaded" Unloaded="ContentPanel_Unloaded" RowSpacing="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Image x:Name="Logo" Width="48" Height="48" VerticalAlignment="Top" AutomationProperties.AccessibilityView="Raw" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock x:Name="TitleText" Style="{StaticResource RlTitleTextStyle}" AutomationProperties.HeadingLevel="Level1" />
+                <TextBlock Style="{StaticResource RlCaptionTextStyle}" Text="Your settings were kept. These are the highlights of this version." />
+            </StackPanel>
+        </Grid>
+        <Border Grid.Row="1" Style="{StaticResource RlPanelStyle}" Padding="0">
+            <!-- A tab stop, so that the arrow keys scroll it. -->
+            <ScrollViewer
+                x:Name="NotesScrollViewer"
+                Padding="16"
+                HorizontalScrollBarVisibility="Disabled"
+                HorizontalScrollMode="Disabled"
+                IsTabStop="True"
+                UseSystemFocusVisuals="True"
+                VerticalScrollBarVisibility="Auto"
+                AutomationProperties.Name="Highlights">
+                <StackPanel x:Name="NotesContent" />
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</ContentDialog>

@@ -6,7 +6,12 @@
     <RootNamespace>RaysLoader.Tests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Part of TEST builds of the app only. It has no Windows code, so it is tested here. -->
+    <Compile Include="..\..\src\RaysLoader\Preview\UpdatePreviewService.cs" Link="UpdatePreviewService.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\RaysLoader.Core\RaysLoader.Core.csproj" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio">
