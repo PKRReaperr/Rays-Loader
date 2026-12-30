@@ -461,8 +461,8 @@
                         <CheckBox
                             Content="Create a subfolder by title"
                             IsChecked="{Binding SubfolderByTitle, Mode=TwoWay}"
-                            AutomationProperties.HelpText="Uses the title of the video, playlist or album. A single Bunkr file uses its file name." />
-                        <TextBlock Style="{StaticResource RlCaptionTextStyle}" Text="Uses the title of the video, playlist or album. A single Bunkr file uses its file name." />
+                            AutomationProperties.HelpText="Uses the title of the video, playlist or album. A single Bunkr file uses its file name. Your choice is remembered when you add a download." />
+                        <TextBlock Style="{StaticResource RlCaptionTextStyle}" Text="Uses the title of the video, playlist or album. A single Bunkr file uses its file name. Your choice is remembered when you add a download." />
                     </StackPanel>
 
                     <TextBlock Style="{StaticResource RlCaptionTextStyle}" Text="Bunkr files are saved as they are, with their original names. They use the proxy from Settings." Visibility="{Binding HasBunkrLinks, Converter={StaticResource BooleanToVisibilityConverter}}" />

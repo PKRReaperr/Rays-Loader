@@ -32,7 +32,7 @@ Paste links, choose formats, set quality, and send everything straight to the qu
   <img src="assets/screenshots/add-downloads.png" alt="Add a download in Ray's Loader" width="760">
 </p>
 
-Bunkr albums and single files work too. Open an album to choose files with previews, filters, and sorting, or take all of it at once. **Create a subfolder by title** puts an album or a video in its own folder.
+Bunkr albums and single files work too. Open an album to choose files with previews, filters, and sorting, or take all of it at once. **Create a subfolder by title** puts an album or a video in its own folder, and Ray's Loader remembers your choice when you add a download.
 
 **Quick download album** reads a Bunkr album in the background and starts its videos and images. You can keep adding links while it reads. If the album also contains audio, archives, or other unsupported files, the album summary shows how many were skipped. Each video and image has its own download status.
 

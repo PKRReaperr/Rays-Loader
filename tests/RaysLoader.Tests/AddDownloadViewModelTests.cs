@@ -694,6 +694,57 @@ public sealed class AddDownloadViewModelTests
         Assert.Equal(@"C:\Media", settings.Current.DefaultOutputDirectory);
     }
 
+    [Theory]
+    [InlineData("https://example.test/video", false)]
+    [InlineData("https://bunkr.si/a/FakeAlbum", true)]
+    public async Task TheSubfolderChoiceIsRememberedAcrossDialogsAndLaunchesWithoutTheFolder(string url, bool quickDownload)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "RaysLoader.Tests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var settings = new SettingsService(directory, importLegacySettings: false);
+            var folder = (await settings.LoadAsync()).DefaultOutputDirectory;
+
+            foreach (var choice in new[] { true, false })
+            {
+                using (var cancelled = Create(settings))
+                {
+                    Assert.Equal(!choice, cancelled.SubfolderByTitle);
+                    cancelled.SubfolderByTitle = choice;
+                }
+
+                using (var confirmed = Create(settings))
+                {
+                    Assert.Equal(!choice, confirmed.SubfolderByTitle);
+                    confirmed.Urls = url;
+                    confirmed.OutputDirectory = Path.Combine(directory, "OneOff");
+                    confirmed.SubfolderByTitle = choice;
+                    if (!quickDownload) await confirmed.AnalyzeCommand.ExecuteAsync(null);
+                    var queue = new RecordingQueue();
+                    Assert.True(quickDownload ? confirmed.QuickDownload(confirmed.BunkrSources[0], queue) : confirmed.TryAddToQueue(queue, startQueue: false));
+                    Assert.Equal(choice, Assert.Single(queue.Requests).SubfolderByTitle);
+                    await confirmed.SaveOutputPreferenceAsync();
+                }
+
+                using (var next = Create(settings)) Assert.Equal(choice, next.SubfolderByTitle);
+
+                settings = new SettingsService(directory, importLegacySettings: false);
+                await settings.LoadAsync();
+                using var relaunched = Create(settings);
+                Assert.Equal(choice, relaunched.SubfolderByTitle);
+                Assert.False(relaunched.RememberOutputDirectory);
+                Assert.Equal(folder, relaunched.OutputDirectory);
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+
+        static AddDownloadViewModel Create(ISettingsService settings) =>
+            new(new RecordingYtDlpService(request => Single(request.Url)), settings, new FakeBunkrInspections(), new FakeBunkrPreviews());
+    }
+
     private static readonly MediaFormat VideoFormat = new("137", "mp4", "1920x1080", "avc1", "none", 4000, 1000);
     private static readonly MediaFormat AudioFormat = new("140", "m4a", "audio only", "none", "mp4a", 128, 100);
 

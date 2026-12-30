@@ -185,7 +185,7 @@ public sealed partial class AddDownloadDialog : ContentDialog
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            System.Diagnostics.Debug.WriteLine($"Couldn't save the output folder preference: {exception.Message}");
+            System.Diagnostics.Debug.WriteLine($"Couldn't save the output preferences: {exception.Message}");
         }
     }
 

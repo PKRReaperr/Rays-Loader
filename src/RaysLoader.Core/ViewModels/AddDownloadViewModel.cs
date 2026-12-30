@@ -18,8 +18,8 @@ public sealed partial class AddDownloadViewModel(
     [ObservableProperty] private string outputDirectory = settingsService.Current.DefaultOutputDirectory;
     [ObservableProperty] private bool rememberOutputDirectory = settingsService.Current.RememberOutputDirectory;
 
-    /// <summary>For this dialog only. Remembering the folder never includes it.</summary>
-    [ObservableProperty] private bool subfolderByTitle;
+    /// <summary>Starts as last confirmed. Remembering the folder never includes the subfolder.</summary>
+    [ObservableProperty] private bool subfolderByTitle = settingsService.Current.SubfolderByTitle;
     [ObservableProperty] private DownloadMode mode = DownloadMode.Video;
     [ObservableProperty] private string videoQuality = NormalizeVideoQuality(settingsService.Current.DefaultVideoQuality);
     [ObservableProperty] private string container = settingsService.Current.DefaultContainer;
@@ -639,19 +639,21 @@ public sealed partial class AddDownloadViewModel(
     }
 
     /// <summary>
-    /// Saves the remember-folder choice. When it is on, the folder used for this
-    /// download becomes the default for the next one. Call after the requests are queued.
+    /// Saves the subfolder and remember-folder choices. When remembering is on, the folder used for
+    /// this download becomes the default for the next one. Call after the requests are queued.
     /// </summary>
     public async Task SaveOutputPreferenceAsync(CancellationToken cancellationToken = default)
     {
         var settings = settingsService.Current;
         var folder = RememberOutputDirectory ? AppPaths.ResolveOutputDirectory(OutputDirectory) : settings.DefaultOutputDirectory;
-        if (settings.RememberOutputDirectory == RememberOutputDirectory &&
+        if (settings.SubfolderByTitle == SubfolderByTitle &&
+            settings.RememberOutputDirectory == RememberOutputDirectory &&
             string.Equals(settings.DefaultOutputDirectory, folder, StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
 
+        settings.SubfolderByTitle = SubfolderByTitle;
         settings.RememberOutputDirectory = RememberOutputDirectory;
         settings.DefaultOutputDirectory = folder;
         await settingsService.SaveAsync(settings, cancellationToken);
